@@ -29,15 +29,15 @@
   function example() {
     const t = ["Tall og regning", "Brøk", "Algebra", "Likninger", "Praktiske oppgaver"].map(n => ({ id: uid(), navn: n }));
     const [tall, brok, alg, lik, prak] = t.map(x => x.id);
-    const o = (nr, del, maks, fasit, niva, tema, tekst, losning) => ({ id: uid(), nr, del, maks, fasit, niva, tema, tekst: tekst || "", losning: losning || "", ok: !!losning });
+    const o = (nr, del, maks, fasit, niva, tema, tekst, losning, ingenUtregning) => ({ id: uid(), nr, del, maks, fasit, niva, tema, tekst: tekst || "", losning: losning || "", ok: !!losning, losningsbilde: "", ingenUtregning: !!ingenUtregning });
     return {
       id: uid(), navn: "Terminprøve vår – 8. trinn", tema: t, grenser: [90, 70, 50, 30, 10],
       oppgaver: [
-        o("1a", 1, 1, "-2", "Lav", [tall], "Regn ut: 3 − 5", "3 − 5 = −2 | Du starter på 3 og går 5 steg nedover på tallinja.\nSvar: −2"),
-        o("1b", 1, 1, "-7", "Lav", [tall], "Regn ut: −2 − 5", "−2 − 5 = −7 | Du starter på −2 og går 5 steg til nedover.\nSvar: −7"),
-        o("2", 1, 2, "1/3, 0,5, 3/4", "Middels", [tall, brok], "Sorter tallene fra minst til størst: 3/4, 1/3 og 0,5", "3/4 = 0,75 | Gjør om alle tallene til desimaltall, så blir de lette å sammenligne.\n1/3 ≈ 0,33 | Del 1 på 3.\n0,33 < 0,5 < 0,75 | Sorter desimaltallene fra minst til størst.\nSvar: 1/3, 0,5, 3/4"),
-        o("3a", 1, 1, "1/2", "Lav", [brok], "Regn ut: 1/4 + 1/4", "1/4 + 1/4 = 2/4 | Nevnerne er like, så du legger bare sammen tellerne.\n2/4 = 1/2 | Forkort med 2: både teller og nevner deles på 2.\nSvar: 1/2"),
-        o("3b", 1, 1, "14/15", "Middels", [brok], "Regn ut: 2/3 + 4/15", "2/3 = 10/15 | Felles nevner er 15, så du utvider den første brøken med 5.\n10/15 + 4/15 = 14/15 | Nå er nevnerne like, og du legger sammen tellerne.\nSvar: 14/15"),
+        o("1a", 1, 1, "-2", "Lav", [tall], "Regn ut: 3 − 5", "3 − 5 = −2 | Du starter på 3 og går 5 steg nedover på tallinja.\nSvar: −2", true),
+        o("1b", 1, 1, "-7", "Lav", [tall], "Regn ut: −2 − 5", "−2 − 5 = −7 | Du starter på −2 og går 5 steg til nedover.\nSvar: −7", true),
+        o("2", 1, 2, "1/3, 0,5, 3/4", "Middels", [tall, brok], "Sorter tallene fra minst til størst: 3/4, 1/3 og 0,5", "[3/4] = 0,75 | Gjør om alle tallene til desimaltall, så blir de lette å sammenligne.\n[1/3] ≈ 0,33 | Del 1 på 3.\n0,33 < 0,5 < 0,75 | Sorter desimaltallene fra minst til størst.\nSvar: [1/3], 0,5, [3/4]"),
+        o("3a", 1, 1, "1/2", "Lav", [brok], "Regn ut: 1/4 + 1/4", "[1/4] + [1/4] = [2/4] | Nevnerne er like, så du legger bare sammen tellerne.\n[2/4] = [1/2] | Forkort med 2: både teller og nevner deles på 2.\nSvar: [1/2]"),
+        o("3b", 1, 1, "14/15", "Middels", [brok], "Regn ut: 2/3 + 4/15", "[2/3] = [10/15] | Felles nevner er 15, så du utvider den første brøken med 5.\n[10/15] + [4/15] = [14/15] | Nå er nevnerne like, og du legger sammen tellerne.\nSvar: [14/15]"),
         o("4a", 1, 1, "x+5y", "Lav", [alg], "Trekk sammen: x + 2y + 3y", "2y + 3y = 5y | Du kan bare trekke sammen ledd som har samme bokstav.\nx + 5y | x står alene, så det blir stående.\nSvar: x + 5y"),
         o("4b", 1, 1, "15x", "Høy", [alg], "Trekk sammen: 3x + 4(3x − 2x) + 2x·2", "3x − 2x = x | Regn ut inni parentesen først.\n4 · x = 4x | Gang tallet foran parentesen med det du fikk.\n2x · 2 = 4x | Gang sammen det siste leddet.\n3x + 4x + 4x = 11x | Legg sammen alle leddene med x.\nSvar: 11x"),
         o("5", 1, 2, "8a+6", "Middels", [alg], "Multipliser ut: 2(4a + 3)", "2 · 4a = 8a | Gang tallet foran parentesen med det første leddet inni.\n2 · 3 = 6 | Gang det samme tallet med det andre leddet.\n8a + 6 | Sett sammen de to svarene.\nSvar: 8a + 6"),
@@ -64,6 +64,8 @@
         tema: (Array.isArray(o.tema) ? o.tema : []).map(String).filter(x => ids.has(x)),
         tekst: String(o.tekst == null ? "" : o.tekst).slice(0, 1200), losning: String(o.losning == null ? "" : o.losning).slice(0, 3000), ok: !!o.ok,
         bilde: typeof o.bilde === "string" && o.bilde.startsWith("data:image/") ? o.bilde : "",
+        losningsbilde: typeof o.losningsbilde === "string" && o.losningsbilde.startsWith("data:image/") ? o.losningsbilde : "",
+        ingenUtregning: !!o.ingenUtregning,
       })),
     };
   }
@@ -119,11 +121,29 @@
       <label class="f">Oppgavetekst, slik elevene ser den<textarea data-f="tekst" rows="3" placeholder="Skriv eller lim inn oppgaveteksten">${esc(o.tekst)}</textarea></label>
       ${o.bilde ? `<div class="utklipp"><img src="${o.bilde}" alt="Utklipp av oppgave ${esc(o.nr)}"><div class="row"><span class="note">Utklipp fra oppgavesettet. Elevene ser dette bildet.</span><button type="button" data-fjernbilde="1">Fjern bildet</button></div></div>` : ""}
       <label class="f">Løsningsforslag, ett steg per linje på formen <code>utregning | forklaring</code><textarea data-f="losning" rows="7" placeholder="3 − 5 = −2 | Du starter på 3 og går 5 steg nedover på tallinja.">${esc(o.losning)}</textarea></label>
+      <div class="fasitnote note">Skriv <code>x^2</code>, <code>sqrt(49)</code>, <code>x_1</code>, <code>[1/2]</code> for stablet brøk, <code>*</code>, <code>&lt;=</code>. Tabell: én rad per linje med loddrette streker mellom cellene.</div>
+      <div class="forhand" data-forhand="1">${o.losning ? forhandsvis(o.losning) : '<span class="note">Slik ser løsningen ut for eleven.</span>'}</div>
+      ${o.losningsbilde ? `<div class="utklipp"><img src="${o.losningsbilde}" alt="Løsning for hånd, oppgave ${esc(o.nr)}"><div class="row"><span class="note">Bilde av løsningen. Eleven ser dette sammen med stegene.</span><button type="button" data-fjernlosbilde="1">Fjern bildet</button></div></div>` : ""}
       <div class="row">
         <button type="button" data-gen="1">${o.losning ? "Lag nytt forslag" : "Lag forslag"}</button>
+        <label class="file"><span>${o.losningsbilde ? "Bytt bilde av løsning" : "Last opp bilde av løsning"}</span><input type="file" data-losbilde="1" accept="image/png,image/jpeg,image/webp"></label>
         <label class="chk"><input type="checkbox" data-f="ok" ${o.ok ? "checked" : ""}> Godkjent av meg</label>
-        <span class="note">Kontroller regnestykket. Forslaget kan inneholde feil.</span>
-      </div></div></td></tr>`;
+        <label class="chk"><input type="checkbox" data-f="ingenUtregning" ${o.ingenUtregning ? "checked" : ""}> Trenger ikke utregning</label>
+      </div>
+      <span class="note">Kontroller regnestykket. Forslaget kan inneholde feil. «Trenger ikke utregning» brukes der eleven bare skal krysse av eller skrive et svar.</span>
+      </div></td></tr>`;
+  }
+  function forhandsvis(tekst) {
+    const M = window.Matte;
+    const linjer = String(tekst || "").split(/\n+/).map(l => l.trim()).filter(Boolean);
+    if (!linjer.length || !M) return '<span class="note">Slik ser løsningen ut for eleven.</span>';
+    return linjer.map(l => {
+      if (/^svar\s*:/i.test(l)) return `<div class="steg svar"><div class="u">${M.blokk(l)}</div></div>`;
+      const k = l.indexOf("|");
+      const u = k >= 0 ? l.slice(0, k).trim() : (/[=<>≈]/.test(l) && l.length < 60 ? l : "");
+      const f = k >= 0 ? l.slice(k + 1).trim() : (u ? "" : l);
+      return `<div class="steg">${u ? `<div class="u">${M.blokk(u)}</div>` : ""}${f ? `<div class="f">${M.blokk(f)}</div>` : ""}</div>`;
+    }).join("");
   }
   function renderTasks() {
     const os = state.test.oppgaver;
@@ -224,12 +244,22 @@
   $("tbody").addEventListener("input", e => {
     const o = task(e.target), f = e.target.dataset.f; if (!o || !f) return;
     o[f] = f === "maks" ? num(e.target.value) : e.target.value;
-    if (f === "losning" || f === "tekst") { if (f === "losning") o.ok = false, (e.target.closest(".det").querySelector("[data-f=ok]").checked = false); setStatus(o); touched(); return; }
+    if (f === "losning" || f === "tekst") {
+      if (f === "losning") {
+        o.ok = false;
+        const det = e.target.closest(".det");
+        det.querySelector("[data-f=ok]").checked = false;
+        det.querySelector("[data-forhand]").innerHTML = forhandsvis(o.losning);
+      }
+      setStatus(o); touched(); return;
+    }
     renderSummary(); touched();
   });
   $("tbody").addEventListener("change", e => {
     const o = task(e.target); if (!o) return;
     if (e.target.dataset.f === "ok") { o.ok = e.target.checked; setStatus(o); touched(); return; }
+    if (e.target.dataset.f === "ingenUtregning") { o.ingenUtregning = e.target.checked; touched(); renderLos(); return; }
+    if (e.target.dataset.losbilde) { lastOppLosningsbilde(o, e.target); return; }
     if (e.target.dataset.f === "nr") { sorter(true); touched(); }
   });
   $("tbody").addEventListener("click", e => {
@@ -246,6 +276,7 @@
       if (openRows.has(o.id)) openRows.delete(o.id); else openRows.add(o.id);
       renderTasks(); return;
     } else if (b.dataset.fjernbilde) { o.bilde = ""; renderTasks(); touched(); return;
+    } else if (b.dataset.fjernlosbilde) { o.losningsbilde = ""; renderTasks(); touched(); return;
     } else if (b.dataset.gen) { lagLosninger([o], b); return;
     } else if (b.dataset.move) {
       const j = i + Number(b.dataset.move); if (j < 0 || j >= os.length) return;
@@ -704,13 +735,14 @@ ${funnet.length ? `Fra tidligere er disse allerede funnet: ${sisteNr}${funnet.le
 Bruk ALLTID oppgavenummeret slik det står trykt i oppgavesettet. Du skal aldri fortsette nummereringen selv eller finne på nye numre. Del 2 begynner ofte på nytt med oppgave 1: står det 1a på den første oppgaven i del 2, skal den hete 1a, ikke et høyere tall.
 Deloppgaver skrives som 1a, 1b; oppgaver uten deloppgaver som 2, 3.
 Svar kun med JSON på denne formen:
-{${forstePart ? '"navn":"kort navn på prøven",' : ""}"tema":["..."],"oppgaver":[{"nr":"1a","del":${sisteDel},"maks":1,"fasit":"-2","niva":"Lav","tema":["..."],"tekst":"Regn ut 3 - 5"}]}
+{${forstePart ? '"navn":"kort navn på prøven",' : ""}"tema":["..."],"oppgaver":[{"nr":"1a","del":${sisteDel},"maks":1,"fasit":"-2","niva":"Lav","tema":["..."],"tekst":"Regn ut 3 - 5","ingenUtregning":false}]}
 Regler:
 - tekst: oppgaveteksten ordrett, uten oppgavenummeret. Har oppgaven en figur, tabell eller graf, beskriv den kort i hakeparenteser til slutt, for eksempel [Figur: rektangel med sidene 4 cm og 7 cm]. Høyst 300 tegn.
 - del: 1 for delen uten hjelpemidler, 2 for delen med hjelpemidler (kalkulator). ${del2Hint || `Forrige ${E} var i del ${sisteDel}. Bruk ${sisteDel} til du ser en overskrift som «Del 2», «Med hjelpemidler» eller «Med kalkulator»; fra og med den overskriften er alle oppgaver del 2.`}
 - maks: poeng slik det står i oppgavesettet. Står det ikke, bruk 1 for korte oppgaver og 2 for større.
 - fasit: BARE hvis svaret står trykt i dokumentet, for eksempel i en fasit- eller løsningsdel. Du skal ikke regne ut oppgaven selv her. Står ikke svaret der, skriv tom streng.
 - niva: "Lav", "Middels" eller "Høy", vurdert for trinnet.
+- ingenUtregning: true bare for oppgaver i del 1 der eleven ikke skal vise utregning, altså der oppgaven bare har avkryssingsbokser, en utfyllingslinje, et lite svarfelt eller ber om å sette strek mellom/ringe rundt. Er det satt av plass til utregning, et rutenett eller står det "vis utregning", "forklar" eller "begrunn", skal den være false. I del 2 skal den alltid være false.
 - tema: ${lasteTema
         ? `bruk bare disse temaene, skrevet nøyaktig slik: ${JSON.stringify(temaNavn)}. Sett "tema" øverst til den samme listen.`
         : temaNavn.length
@@ -786,7 +818,7 @@ Teksten:${tekst}`;
           const k = sisteDel + "|" + nr.toLowerCase();   // del 2 kan begynne på oppgave 1 igjen
           if (settNr.has(k)) continue;
           settNr.add(k);
-          funnet.push({ nr, del: sisteDel, maks: o.maks, fasit: o.fasit, niva: o.niva, tekst: o.tekst, temaNavn: Array.isArray(o.tema) ? o.tema : [] });
+          funnet.push({ nr, del: sisteDel, maks: o.maks, fasit: o.fasit, niva: o.niva, tekst: o.tekst, ingenUtregning: sisteDel === 1 && o.ingenUtregning === true, temaNavn: Array.isArray(o.tema) ? o.tema : [] });
         }
         }
         if (slutt >= pages.length) break;
@@ -819,6 +851,24 @@ Teksten:${tekst}`;
     } finally { $("aiStop").hidden = true; aiCtl = null; }
   };
 
+  async function lastOppLosningsbilde(o, input) {
+    const fil = input.files && input.files[0]; input.value = "";
+    if (!fil) return;
+    try {
+      const bit = await createImageBitmap(fil);
+      const skala = Math.min(1, 1200 / bit.width);
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(bit.width * skala); cv.height = Math.round(bit.height * skala);
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(bit, 0, 0, cv.width, cv.height);
+      o.losningsbilde = cv.toDataURL("image/jpeg", 0.75);
+      cv.width = cv.height = 0; bit.close && bit.close();
+      renderTasks(); touched();
+      msg("msgLos", `La inn bilde av løsningen for oppgave ${o.nr}.`, "ok");
+    } catch (e) { msg("msgLos", "Kunne ikke lese bildet. Prøv en JPG eller PNG.", "err"); }
+  }
+
   /* ---------- løsningsforslag ---------- */
   let genCtl = null;
   function renderLos() {
@@ -826,6 +876,7 @@ Teksten:${tekst}`;
     $("losTall").innerHTML = !os.length ? "Legg til oppgaver først."
       : `<b>${med}</b> av <b>${os.length}</b> oppgaver har løsningsforslag, <b>${ok}</b> er godkjent av deg.`
       + (utenTekst ? ` <b>${utenTekst}</b> mangler oppgavetekst.` : "")
+      + (os.some(o => o.ingenUtregning) ? ` <b>${os.filter(o => o.ingenUtregning).length}</b> er merket «trenger ikke utregning».` : "")
       + (sample ? "" : iClaude ? " Claude er ikke tilgjengelig nå, så forslag må skrives for hånd." : " Koble til skolens tjeneste i steg 3 for å lage forslag automatisk, eller skriv dem for hånd i panelet under hver oppgave.");
     $("btnGenAlle").disabled = !sample || !os.length;
     $("btnElevfil").disabled = !os.length;
@@ -863,7 +914,8 @@ Krav til hvert steg:
 - "utregning": bare selve matematikken på den linja, ført slik eleven skal føre den. Ingen forklarende ord her. Er steget et resonnement uten regning, for eksempel å sette opp en likning eller lese av en figur, skriv uttrykket du setter opp, eller la feltet stå tomt.
 - "forklaring": én kort setning i du-form som sier hva du gjør og hvorfor. Bruk ord eleven kjenner fra ungdomsskolen, og nevn regelen når det finnes en, for eksempel felles nevner, gange inn i parentesen, eller flytte over likhetstegnet og bytte fortegn.
 - Vanligvis 2 til 6 steg. En helt enkel oppgave kan ha 1 steg. Aldri mer enn 8.
-- Bruk norsk desimalkomma, og vanlige tegn som eleven kjenner.
+- Bruk norsk desimalkomma.
+- Skriv matematikken slik: potens som x^2 eller 10^(-3), kvadratrot som sqrt(49), indeks som x_1, stablet brøk som [1/2], gangetegn som *, mindre enn eller lik som <=, større enn eller lik som >=, ulik som !=, pi som pi, grader som deg etter tallet. En enkel brøk inne i en tekst kan stå som 3/4. Trenger du en liten tabell, skriv én rad per linje med loddrett strek mellom cellene, første rad er overskrifter.
 - Er oppgaven verdt mer enn 1 poeng, legg til et siste steg der "utregning" er tom og "forklaring" sier hva eleven må ha med av utregning eller forklaring for å få full uttelling.
 - Mangler oppgaveteksten, eller er den så uklar at du må gjette: svar med ett steg der "utregning" er tom og "forklaring" er "Oppgaveteksten mangler, så her må læreren fylle inn.", og tom streng som fasit.
 - Regn oppgaven ut nøye, og regn den etter en gang til før du svarer. Oppgaver med figur eller flere steg er lette å regne feil på.
@@ -898,7 +950,7 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     if (!window.ELEV_MAL) { msg("msgElev", "Malen for elevfilen kunne ikke lastes. Last siden på nytt.", "err"); return; }
     const data = {
       id: T.id, navn: T.navn || "Terminprøve", grenser: T.grenser.map(num), tema: T.tema.map(t => t.navn),
-      oppgaver: os.slice().sort(cmpOppg).map(o => ({ nr: o.nr, del: o.del, maks: num(o.maks), fasit: o.fasit, niva: o.niva, tema: temaNavnFor(o), tekst: o.tekst, losning: o.losning, bilde: o.bilde })),
+      oppgaver: os.slice().sort(cmpOppg).map(o => ({ nr: o.nr, del: o.del, maks: num(o.maks), fasit: o.fasit, niva: o.niva, tema: temaNavnFor(o), tekst: o.tekst, losning: o.losning, bilde: o.bilde, losningsbilde: o.losningsbilde, ingenUtregning: !!o.ingenUtregning })),
     };
     const json = JSON.stringify(data).replace(/</g, "\\u003c");
     const html = window.ELEV_MAL

@@ -98,6 +98,20 @@ textarea{font:inherit;font-size:14px;line-height:1.5;color:var(--ink);background
 .chk{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500}
 .utklipp{display:flex;flex-direction:column;gap:6px}
 .utklipp img{max-width:100%;max-height:320px;object-fit:contain;object-position:left top;border:1px solid var(--line);border-radius:6px;background:#fff}
+.forhand{display:flex;flex-direction:column;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:40px}
+.forhand .steg{border-left:3px solid var(--accent);padding:4px 10px}
+.forhand .steg.svar{border-left-color:var(--good)}
+.forhand .u{font-size:17px;font-weight:600;line-height:1.9}
+.forhand .f{font-size:13.5px;color:var(--muted)}
+.fasitnote code{background:var(--soft);border-radius:4px;padding:1px 4px;font-size:12px}
+.m-rot{white-space:nowrap}
+.m-rad{border-top:1px solid currentColor;padding:0 .15em;margin-left:.05em}
+.m-brok{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .2em;line-height:1.25}
+.m-brok .m-t{border-bottom:1px solid currentColor;padding:0 .25em}
+.m-brok .m-n{padding:0 .25em}
+.m-tab{border-collapse:collapse;margin:4px 0;font-size:.95em}
+.m-tab th,.m-tab td{border:1px solid var(--line);padding:3px 9px;text-align:center}
+sup,sub{font-size:.72em}
 .chk input{width:16px;height:16px;accent-color:var(--accent)}
 
 /* oppsummering */
@@ -242,6 +256,7 @@ textarea{font:inherit;font-size:14px;line-height:1.5;color:var(--ink);background
     <p class="note">Del filen i Teams. Elevene må laste den ned og åpne den, siden Teams viser HTML-filer som nedlasting. Filen inneholder oppgavetekst, løsningsforslag, nivå og tema, men ingen elevdata.</p>
   </section>
 </div>
+<script src="matte.js"></script>
 <script src="gen.js"></script>
 <script src="elev-mal.js"></script>
 <script src="app.js"></script>
