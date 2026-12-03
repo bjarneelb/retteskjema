@@ -112,6 +112,23 @@ textarea{font:inherit;font-size:14px;line-height:1.5;color:var(--ink);background
 .m-tab{border-collapse:collapse;margin:4px 0;font-size:.95em}
 .m-tab th,.m-tab td{border:1px solid var(--line);padding:3px 9px;text-align:center}
 sup,sub{font-size:.72em}
+select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%}
+.spread{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.dots{display:flex;flex-wrap:wrap;gap:5px}
+button.kand{width:36px;height:30px;padding:0;font-size:13px;border-radius:6px}
+button.kand.utkast{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+button.kand.godkjent{background:var(--good-bg);color:var(--good);border-color:transparent}
+button.kand[aria-current=true]{outline:2px solid var(--accent);outline-offset:1px}
+table.rette{border-collapse:collapse;width:100%;font-size:14px}
+table.rette th{font:600 12px/1.3 var(--body);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--soft);padding:7px 9px;text-align:left}
+table.rette td{border-top:1px solid var(--line);padding:6px 9px;vertical-align:middle}
+table.rette .n{text-align:center;width:1%;white-space:nowrap}
+table.rette input{width:64px;text-align:center}
+table.rette tr.usikker td{background:color-mix(in srgb,var(--warn-bg) 45%,transparent)}
+table.rette .fas{color:var(--muted)}
+table.rette .elevsvar{font-weight:600;font-size:16px}
+table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--warn)} table.rette .elevsvar.rd{color:var(--bad)}
+.flagg{color:var(--warn);font-weight:600}
 .chk input{width:16px;height:16px;accent-color:var(--accent)}
 
 /* oppsummering */
@@ -254,6 +271,31 @@ sup,sub{font-size:.72em}
     <div class="row"><button type="button" id="btnElevfil" class="primary big">Last ned elevfil (HTML)</button></div>
     <div class="msg" id="msgElev" role="status"></div>
     <p class="note">Del filen i Teams. Elevene må laste den ned og åpne den, siden Teams viser HTML-filer som nedlasting. Filen inneholder oppgavetekst, løsningsforslag, nivå og tema, men ingen elevdata.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-rette">
+    <div class="head"><span class="step">6</span><h2 id="h-rette">Rett del 1 fra skannet besvarelse</h2></div>
+    <p class="lead">Last opp én elevs del 1, så leser systemet av svarene, sammenligner med fasiten og foreslår poeng. Du går gjennom forslagene og godkjenner. Det du godkjenner, fylles inn i retteskjemaet du laster ned i steg 4.</p>
+    <p class="note"><b>Les dette før du bruker ekte besvarelser.</b> Sidene sendes til språkmodellen for å bli lest. Står elevens navn på arket, sendes navnet med. Bruk kandidatnummer på arkene. Forslagene kan være feil, særlig på utydelig håndskrift, så hver oppgave må kontrolleres av deg.</p>
+    <p class="note" id="retteAdvarsel"></p>
+    <div id="retteHoved" hidden>
+      <div class="row" style="margin-bottom:12px">
+        <label class="f" style="width:160px">Klasse<select id="retteKlasse"></select></label>
+        <label class="f grow" style="max-width:260px">Navn på kandidaten (valgfritt)<input type="text" id="retteNavn" placeholder="Brukes i retteskjemaet" autocomplete="off"></label>
+        <label class="file" style="align-self:flex-end"><span>Last opp del 1 (PDF eller bilder)</span><input type="file" id="retteFil" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" multiple></label>
+        <button type="button" id="retteStop" style="align-self:flex-end" hidden>Stopp</button>
+      </div>
+      <p id="retteTall" class="note"></p>
+      <h3 style="margin:10px 0 6px">Kandidat</h3>
+      <div class="dots" id="retteKand"></div>
+      <div class="msg" id="msgRette" role="status"></div>
+      <div class="spread" style="margin-top:12px"><h3 id="retteTittel"></h3><span class="note" id="retteSum"></span></div>
+      <div class="scroll" style="margin-top:6px"><table class="rette" id="retteTabell"></table></div>
+      <div class="row" style="margin-top:12px">
+        <button type="button" id="retteGodkjenn" class="primary" hidden>Godkjenn og gå videre</button>
+        <button type="button" id="retteNullstill" class="ghost">Nullstill kandidaten</button>
+      </div>
+    </div>
   </section>
 </div>
 <script src="matte.js"></script>

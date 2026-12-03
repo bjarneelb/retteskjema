@@ -191,7 +191,7 @@
     if (!n) throw new Error("Prøven har ingen oppgaver.");
     const gr = (test.grenser && test.grenser.length === 5 ? test.grenser : [0.9, 0.7, 0.5, 0.3, 0.1]).map(num);
     const used = new Set(["statistikk", "egenvurdering", "oppsett"]);
-    const classes = klasser.map(k => ({ antall: Math.max(1, Math.min(200, Math.round(num(k.antall)) || 1)), name: sheetName(k.navn, used) }));
+    const classes = klasser.map(k => ({ antall: Math.max(1, Math.min(200, Math.round(num(k.antall)) || 1)), name: sheetName(k.navn, used), rettet: k.rettet || {} }));
     classes.forEach(k => { k.ark = sheetName(k.name, used, "Elevark "); });
     if (!classes.length) throw new Error("Legg inn minst én klasse.");
 
@@ -299,11 +299,18 @@
       sh.set(R.oppg, C.kom, "Kommentar til eleven", S.get({ ...hdr, fill: fillS, h: "left" }));
       for (let r = R.first; r <= last; r++) sh.set(r, C.kom, null, S.get({ border: 1, wrap: 1, h: "left" }));
 
-      // elevrader
+      // elevrader. k.rettet kan ha ferdige poeng per kandidatnummer: {3: {navn, poeng: {"1a": 2}}}
       const idSt = S.get({ h: "center", border: 1, color: "52606D" }), nameSt = S.get({ border: 1 });
+      const rettet = k.rettet || {};
       for (let r = R.first; r <= last; r++) {
-        sh.set(r, 1, r - R.first + 1, idSt); sh.set(r, 2, null, nameSt);
-        for (let j = 0; j < n; j++) { const c = T1 + j; sh.set(r, c, { f: `${col(c)}$${R.maks}` }, S.get(div(c, { h: "center", border: 1 }))); }
+        const kand = r - R.first + 1, fasit = rettet[kand] || null;
+        sh.set(r, 1, kand, idSt);
+        sh.set(r, 2, fasit && fasit.navn ? String(fasit.navn).slice(0, 60) : null, nameSt);
+        for (let j = 0; j < n; j++) {
+          const c = T1 + j, p = fasit && fasit.poeng ? fasit.poeng[tasks[j].nr] : undefined;
+          const verdi = typeof p === "number" && isFinite(p) ? Math.max(0, Math.min(tasks[j].maks, p)) : { f: `${col(c)}$${R.maks}` };
+          sh.set(r, c, verdi, S.get(div(c, { h: "center", border: 1 })));
+        }
       }
       // løsningsprosent
       const nm = `$B$${R.first}:$B$${last}`;
