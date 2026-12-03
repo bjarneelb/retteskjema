@@ -129,6 +129,8 @@ table.rette .fas{color:var(--muted)}
 table.rette .elevsvar{font-weight:600;font-size:16px}
 table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--warn)} table.rette .elevsvar.rd{color:var(--bad)}
 .flagg{color:var(--warn);font-weight:600}
+.bunke{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0;background:var(--soft)}
+.bunke .file span,.bunke input{background:var(--surface)}
 .chk input{width:16px;height:16px;accent-color:var(--accent)}
 
 /* oppsummering */
@@ -286,6 +288,18 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
         <button type="button" id="retteStop" style="align-self:flex-end" hidden>Stopp</button>
       </div>
       <p id="retteTall" class="note"></p>
+      <div class="bunke">
+        <h3 style="margin-bottom:8px">Hele klassen på én gang</h3>
+        <div class="row">
+          <label class="file"><span>Last opp bunken (PDF eller bilder)</span><input type="file" id="bunkeFil" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" multiple></label>
+          <label class="f" style="width:110px">Sider per elev<input type="number" id="bunkeSider" min="1" max="10" value="2"></label>
+          <label class="f" style="width:130px">Første kandidat<input type="number" id="bunkeFra" min="1" max="200" value="1"></label>
+          <button type="button" id="bunkeStart" class="primary" style="align-self:flex-end" disabled>Les bunken</button>
+          <button type="button" id="bunkeStop" style="align-self:flex-end" hidden>Stopp</button>
+        </div>
+        <p class="note" id="bunkeTall"></p>
+        <div class="msg" id="msgBunke" role="status"></div>
+      </div>
       <h3 style="margin:10px 0 6px">Kandidat</h3>
       <div class="dots" id="retteKand"></div>
       <div class="msg" id="msgRette" role="status"></div>
