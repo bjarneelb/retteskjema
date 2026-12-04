@@ -1162,7 +1162,7 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
   };
 
   /* ----- hele klassen i én bunke ----- */
-  let bunke = null;
+  let bunke = null, bunkeMaks = 5;
   $("bunkeFil").onchange = async e => {
     const filer = [...e.target.files]; e.target.value = "";
     if (!filer.length || !sample) return;
@@ -1172,6 +1172,8 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
       const sider = await sidekilde(filer);
       if (!sider.length) { msg("msgBunke", "Fant ingen sider i filen.", "err"); bunke = null; return; }
       bunke = sider;
+      const lim = await sample.limits().catch(() => null);
+      bunkeMaks = lim && lim.images && lim.images.maxCount ? lim.images.maxCount : 5;
       $("bunkeStart").disabled = false;
       settBunkeTall();
     } catch (x) { bunke = null; msg("msgBunke", "Kunne ikke lese filen.", "err"); }
@@ -1186,7 +1188,7 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
       : `${n} sider, ${per} per elev, gir ${iBunken} besvarelser. ${antall ? `Leser kandidat ${fra} til ${siste}.` : "Det er ikke plass til flere kandidater i klassen."}`
       + (iBunken > antall ? ` Klassen har bare ${antallKandidater()} kandidater, så ${iBunken - antall} besvarelser blir ikke lest. Øk antall elever i steg 4, eller kjør resten senere med en annen startkandidat.` : "")
       + (n % per ? ` Det går ikke opp: ${n % per} ${n % per === 1 ? "side blir" : "sider blir"} til overs. Kontroller sider per elev.` : "")
-      + ` Hver besvarelse koster ett kall til tjenesten.`;
+      + (antall ? ` Med ${per} ${per === 1 ? "side" : "sider"} per elev blir det ${Math.ceil(per / bunkeMaks)} kall per besvarelse, ${antall * Math.ceil(per / bunkeMaks)} kall i alt.` : "");
     $("bunkeStart").textContent = antall ? `Les ${antall} ${antall === 1 ? "besvarelse" : "besvarelser"}` : "Les bunken";
     $("bunkeStart").disabled = !n || !antall;
   }
@@ -1215,7 +1217,7 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
         const kand = fra + i;
         msg("msgBunke", `Leser kandidat ${kand} … ${ferdig} av ${antall} ferdig. Dette tar flere minutter.`);
         const sider = await hentBilder(bunke.slice(i * per, (i + 1) * per));
-        const us = await lesKandidat(kand, sider, maxImg, () => { });
+        const us = await lesKandidat(kand, sider, maxImg, t => msg("msgBunke", `Leser kandidat ${kand}, ${t} … ${ferdig} av ${antall} ferdig. Dette tar flere minutter.`));
         const r = rettingFor(retteKlasse, kand);
         if (r.lestKandidat && String(kand) !== r.lestKandidat.replace(/^0+/, "")) feilNr.push(`${kand} (arket sier ${r.lestKandidat})`);
         ferdig++; flagg += us ? 1 : 0;
