@@ -519,12 +519,25 @@
           : "Koble til skolens tjeneste over for å lese inn oppgavesett og lage løsningsforslag. Uten den legger du inn oppgavene manuelt, eller åpner en prøvefil du har fått.";
   }
   function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("script")); document.head.appendChild(s); }); }
+  async function lastPdfJs() {
+    if (window.pdfjsLib) return;
+    const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+    await loadScript(base + "pdf.worker.min.js"); await loadScript(base + "pdf.min.js");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
+  }
+  async function tegnSide(doc, p) {                      // ett sidebilde, tegnet når det trengs
+    const side = await doc.getPage(p);
+    const vp0 = side.getViewport({ scale: 1 }), vp = side.getViewport({ scale: Math.min(2, 1300 / vp0.width) });
+    const cv = document.createElement("canvas");
+    cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    await side.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85));
+    cv.width = cv.height = 0;
+    side.cleanup && side.cleanup();
+    return blob;
+  }
   async function readPdf(file, wantImages, onPage) {
-    if (!window.pdfjsLib) {
-      const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
-      await loadScript(base + "pdf.worker.min.js"); await loadScript(base + "pdf.min.js");
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
-    }
+    await lastPdfJs();
     const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     const n = Math.min(pdf.numPages, 40), pages = [];
     for (let p = 1; p <= n; p++) {
@@ -1065,15 +1078,24 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
   };
   $("retteStop").onclick = () => retteCtl && retteCtl.abort();
 
-  async function tilBilder(filer, melding) {           // PDF eller bilder inn, sidebilder ut
-    let bilder = [];
+  const MAKS_SIDER = 1000;
+  // En bunke kan være hundrevis av sider. Vi teller dem nå, men tegner hver side
+  // først når den skal leses, ellers fylles minnet av sidebilder ingen bruker ennå.
+  async function sidekilde(filer) {
+    const sider = [];
     for (const f of filer) {
       if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") {
-        const r = await readPdf(f, true, (p, n) => melding(`Gjør klar side ${p} av ${n} …`));
-        bilder = bilder.concat(r.pages.flatMap(p => p.images));
-      } else bilder.push(f);
+        await lastPdfJs();
+        const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+        for (let p = 1; p <= doc.numPages && sider.length < MAKS_SIDER; p++) sider.push({ doc, p });
+      } else if (sider.length < MAKS_SIDER) sider.push({ fil: f });
     }
-    return bilder;
+    return sider;
+  }
+  async function hentBilder(sider) {
+    const ut = [];
+    for (const s of sider) ut.push(s.fil ? s.fil : await tegnSide(s.doc, s.p));
+    return ut;
   }
 
   // Leser én kandidats sider og fyller inn forslag. Returnerer antall flagg.
@@ -1126,8 +1148,9 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
       const lim = await sample.limits().catch(() => null), maxImg = lim && lim.images ? lim.images.maxCount : 0;
       if (!maxImg) { msg("msgRette", "Denne visningen kan ikke sende bilder, så besvarelser kan ikke leses her.", "err"); return; }
       msg("msgRette", "Gjør klar sidene …");
-      const bilder = (await tilBilder(filer, t => msg("msgRette", t))).slice(0, 10);
-      if (!bilder.length) { msg("msgRette", "Fant ingen sider i filen.", "err"); return; }
+      const sider = (await sidekilde(filer)).slice(0, 12);
+      if (!sider.length) { msg("msgRette", "Fant ingen sider i filen.", "err"); return; }
+      const bilder = await hentBilder(sider);
       const kand = retteKand;
       const us = await lesKandidat(kand, bilder, maxImg, t => msg("msgRette", `Leser besvarelsen … ${t}. Dette tar litt tid.`));
       renderRetting(); persist();
@@ -1145,10 +1168,10 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
     if (!filer.length || !sample) return;
     $("bunkeStart").disabled = true;
     try {
-      msg("msgBunke", "Gjør klar sidene …");
-      const bilder = await tilBilder(filer, t => msg("msgBunke", t));
-      if (!bilder.length) { msg("msgBunke", "Fant ingen sider i filen.", "err"); bunke = null; return; }
-      bunke = bilder;
+      msg("msgBunke", "Åpner filen …");
+      const sider = await sidekilde(filer);
+      if (!sider.length) { msg("msgBunke", "Fant ingen sider i filen.", "err"); bunke = null; return; }
+      bunke = sider;
       $("bunkeStart").disabled = false;
       settBunkeTall();
     } catch (x) { bunke = null; msg("msgBunke", "Kunne ikke lese filen.", "err"); }
@@ -1157,12 +1180,14 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
     const n = bunke ? bunke.length : 0;
     const per = Math.max(1, Math.round(num($("bunkeSider").value)) || 1);
     const fra = Math.max(1, Math.round(num($("bunkeFra").value)) || 1);
-    const antall = Math.floor(n / per), siste = Math.min(antallKandidater(), fra + antall - 1);
-    $("bunkeTall").textContent = !n ? "Last opp bunken først. Alle elevene i én PDF, i rekkefølge etter kandidatnummer."
-      : `${n} sider, ${per} per elev, gir ${antall} besvarelser: kandidat ${fra} til ${siste}.`
-      + (n % per ? ` Det går ikke opp, ${n % per} sider blir til overs. Kontroller sider per elev.` : "")
-      + ` Hver besvarelse koster et kall til tjenesten.`;
-    $("bunkeStart").textContent = antall ? `Les ${antall} besvarelser` : "Les bunken";
+    const iBunken = Math.floor(n / per), plass = Math.max(0, antallKandidater() - fra + 1);
+    const antall = Math.min(iBunken, plass), siste = fra + antall - 1;
+    $("bunkeTall").textContent = !n ? "Last opp bunken først. Alle elevene i én PDF, i rekkefølge etter kandidatnummer. Sidene tegnes først når de leses, så en stor fil åpnes med én gang."
+      : `${n} sider, ${per} per elev, gir ${iBunken} besvarelser. ${antall ? `Leser kandidat ${fra} til ${siste}.` : "Det er ikke plass til flere kandidater i klassen."}`
+      + (iBunken > antall ? ` Klassen har bare ${antallKandidater()} kandidater, så ${iBunken - antall} besvarelser blir ikke lest. Øk antall elever i steg 4, eller kjør resten senere med en annen startkandidat.` : "")
+      + (n % per ? ` Det går ikke opp: ${n % per} ${n % per === 1 ? "side blir" : "sider blir"} til overs. Kontroller sider per elev.` : "")
+      + ` Hver besvarelse koster ett kall til tjenesten.`;
+    $("bunkeStart").textContent = antall ? `Les ${antall} ${antall === 1 ? "besvarelse" : "besvarelser"}` : "Les bunken";
     $("bunkeStart").disabled = !n || !antall;
   }
   $("bunkeSider").oninput = settBunkeTall;
@@ -1188,8 +1213,8 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
     try {
       for (let i = 0; i < antall; i++) {
         const kand = fra + i;
-        const sider = bunke.slice(i * per, (i + 1) * per);
         msg("msgBunke", `Leser kandidat ${kand} … ${ferdig} av ${antall} ferdig. Dette tar flere minutter.`);
+        const sider = await hentBilder(bunke.slice(i * per, (i + 1) * per));
         const us = await lesKandidat(kand, sider, maxImg, () => { });
         const r = rettingFor(retteKlasse, kand);
         if (r.lestKandidat && String(kand) !== r.lestKandidat.replace(/^0+/, "")) feilNr.push(`${kand} (arket sier ${r.lestKandidat})`);
