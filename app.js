@@ -452,11 +452,20 @@
         });
       } catch (e) {
         if (e && e.name === "AbortError") throw { code: "cancelled", message: "avbrutt" };
-        throw { code: "upstream_error", message: "Fikk ikke kontakt med tjenesten. Kontroller adressen." };
+        throw { code: "upstream_error", message: "Fikk ikke kontakt med tjenesten. Kontroller at adressen stemmer og at du er på nett." };
       }
       if (!r.ok) {
-        let d = ""; try { d = (await r.json()).feil || ""; } catch (e) { }
-        throw { code: feilKode(r.status), message: d || ("Tjenesten svarte " + r.status) };
+        let d = "", det = "";
+        try { const j = await r.json(); d = String(j.feil || ""); det = String(j.detaljer || ""); } catch (e) { }
+        let fra = "";
+        if (det) {                                  // detaljer er Anthropics eget feilsvar
+          try { const j2 = JSON.parse(det); fra = (j2.error && j2.error.message) || ""; } catch (e) { }
+          if (!fra) fra = det.slice(0, 300);
+        }
+        const hint = /credit balance|insufficient|quota|spend|billing|payment/i.test(fra)
+          ? " Det ser ut som kontoen har gått tom for penger eller truffet forbrukstaket. Se fakturering i console.anthropic.com."
+          : /not_found|model/i.test(fra) ? " Modellnavnet i worker.js ser ut til å være ukjent for kontoen." : "";
+        throw { code: feilKode(r.status), message: (d || `Tjenesten svarte ${r.status}.`) + (fra ? ` Fra Anthropic: ${fra}` : "") + hint };
       }
       const leser = r.body.getReader(), dek = new TextDecoder();
       let buffer = "", tekst = "", stopp = "";
@@ -723,7 +732,18 @@
     }
     return laget;
   }
-  const aiErr = c => ({ not_granted: "Du må tillate at siden bruker Claude for å lese inn oppgavesett.", rate_limited: "For mange forespørsler akkurat nå. Prøv igjen om litt.", refused: "Claude kunne ikke lese dette dokumentet.", invalid_json: "Svaret kunne ikke tolkes. Prøv igjen.", image_rejected: "Bildet kunne ikke leses. Prøv en annen fil.", cancelled: "Innlesingen ble stoppet." }[c] || "Innlesingen feilet. Prøv igjen, eller legg inn oppgavene manuelt.");
+  const AI_FEIL = {
+    not_granted: "Du må tillate at siden bruker Claude for å lese inn oppgavesett.",
+    rate_limited: "For mange forespørsler akkurat nå. Vent litt og prøv igjen.",
+    refused: "Claude kunne ikke lese dette dokumentet.",
+    invalid_json: "Svaret kunne ikke tolkes. Prøv igjen.",
+    image_rejected: "Bildet kunne ikke leses. Prøv en annen fil.",
+    cancelled: "Innlesingen ble stoppet.",
+    prompt_too_large: "Forespørselen ble for stor. Prøv færre sider om gangen.",
+  };
+  // Har feilen en egen norsk tekst, bruk den. Ellers vis det tjenesten faktisk svarte,
+  // for den teksten er som regel det eneste som sier hva som er galt.
+  const aiErr = (c, melding) => AI_FEIL[c] || melding || "Innlesingen feilet. Prøv igjen, eller legg inn oppgavene manuelt.";
   function finnDel2Side(pages, erWord) {
     for (const p of pages) {
       if (p.n === 1 && !erWord) continue;                       // forsiden nevner ofte begge delene
@@ -849,7 +869,7 @@ Teksten:${tekst}`;
         if (slutt >= pages.length) break;
       }
 
-      if (!funnet.length) { msg("msgAi", feil ? aiErr(feil.code) : "Fant ingen oppgaver i dokumentet.", "err"); return; }
+      if (!funnet.length) { msg("msgAi", feil ? aiErr(feil.code, feil.message) : "Fant ingen oppgaver i dokumentet.", "err"); return; }
       if (modus === "del2") funnet.forEach(o => { o.del = 2; });
       const nt = clean({ id: T.id, navn: T.navn || navn, tema, grenser: T.grenser, oppgaver: funnet });
       nt.oppgaver.forEach((o, i) => { o.tema = [...new Set(funnet[i].temaNavn.map(nv => byName.get(String(nv).toLowerCase().trim())).filter(Boolean))]; });
@@ -869,10 +889,10 @@ Teksten:${tekst}`;
         + (del2Side ? ` Del 2 ble funnet fra ${erWord ? "bolk" : "side"} ${del2Side}.` : nt.oppgaver.every(o => o.del === 1) ? " Alle oppgavene ble lagt i del 1. Har prøven en del 2, bruk «Del 2 fra og med» under listen." : "");
       const utklipp = nt.oppgaver.filter(o => o.bilde).length;
       replaceTest(nt, modus === "ny" ? `Claude foreslo ${nt.oppgaver.length} oppgaver. Kontroller poeng, fasit, nivå og tema.` : `La til ${lagtTil} oppgaver fra ${file.name}.`);
-      msg("msgAi", `${modus === "ny" ? `Leste inn ${nt.oppgaver.length}` : `La til ${lagtTil}`} oppgaver fra ${stoppetPa ? stoppetPa - 1 : pages.length} ${erWord ? "bolker" : "sider"}.${sider}${utklipp ? ` ${utklipp} av oppgavene har utklippsbilde.` : ""} Dette er et forslag – gå gjennom listen før du lager retteskjema.${feil ? " (" + aiErr(feil.code) + ")" : ""}`, feil || stoppetPa ? "" : "ok");
+      msg("msgAi", `${modus === "ny" ? `Leste inn ${nt.oppgaver.length}` : `La til ${lagtTil}`} oppgaver fra ${stoppetPa ? stoppetPa - 1 : pages.length} ${erWord ? "bolker" : "sider"}.${sider}${utklipp ? ` ${utklipp} av oppgavene har utklippsbilde.` : ""} Dette er et forslag – gå gjennom listen før du lager retteskjema.${feil ? " (" + aiErr(feil.code, feil.message) + ")" : ""}`, feil || stoppetPa ? "" : "ok");
     } catch (x) {
       if (x && x.code && ["sampling_disabled", "not_declared", "capability_disabled"].includes(x.code)) { sample = null; settAiStatus("Innlesing er ikke tilgjengelig i denne visningen. Legg inn oppgavene manuelt."); }
-      msg("msgAi", x && x.code ? aiErr(x.code) : "Kunne ikke lese filen. Prøv en annen fil, eller legg inn oppgavene manuelt.", "err");
+      msg("msgAi", x && x.code ? aiErr(x.code, x.message) : "Kunne ikke lese filen. Prøv en annen fil, eller legg inn oppgavene manuelt.", "err");
     } finally { $("aiStop").hidden = true; aiCtl = null; }
   };
 
@@ -962,8 +982,8 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     } catch (x) { feil = x; }
     genCtl = null; $("btnGenStop").hidden = true; if (knapp) knapp.disabled = false;
     renderTasks(); persist();
-    msg("msgLos", laget ? `Laget ${laget} løsningsforslag${nyFasit ? `, og fylte inn fasit på ${nyFasit} av dem` : ""}. Les gjennom hvert av dem og huk av for godkjent.${feil ? " (" + aiErr(feil.code) + ")" : ""}`
-      : (feil ? aiErr(feil.code) : "Ingen forslag ble laget."), laget && !feil ? "ok" : laget ? "" : "err");
+    msg("msgLos", laget ? `Laget ${laget} løsningsforslag${nyFasit ? `, og fylte inn fasit på ${nyFasit} av dem` : ""}. Les gjennom hvert av dem og huk av for godkjent.${feil ? " (" + aiErr(feil.code, feil.message) + ")" : ""}`
+      : (feil ? aiErr(feil.code, feil.message) : "Ingen forslag ble laget."), laget && !feil ? "ok" : laget ? "" : "err");
   }
   $("btnGenStop").onclick = () => genCtl && genCtl.abort();
   $("btnGenAlle").onclick = () => lagLosninger(state.test.oppgaver.filter(o => !o.losning), null);
@@ -1162,7 +1182,7 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
       msg("msgRette", `Leste besvarelsen til kandidat ${kand}.${us ? ` ${us} oppgaver er markert som usikre.` : ""} Gå gjennom forslagene og godkjenn.`, us ? "" : "ok");
     } catch (x) {
       renderRetting();
-      msg("msgRette", x && x.code ? aiErr(x.code) : "Kunne ikke lese besvarelsen. Prøv et tydeligere bilde.", "err");
+      msg("msgRette", x && x.code ? aiErr(x.code, x.message) : "Kunne ikke lese besvarelsen. Prøv et tydeligere bilde.", "err");
     } finally { $("retteStop").hidden = true; retteCtl = null; }
   };
 
@@ -1230,7 +1250,7 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
       }
     } catch (x) {
       renderRetting();
-      msg("msgBunke", (x && x.code === "cancelled" ? "Stoppet." : (x && x.code ? aiErr(x.code) : "Noe gikk galt."))
+      msg("msgBunke", (x && x.code === "cancelled" ? "Stoppet." : (x && x.code ? aiErr(x.code, x.message) : "Noe gikk galt."))
         + ` ${ferdig} av ${antall} besvarelser ble lest, og de er beholdt.`, "err");
       $("bunkeStop").hidden = true; $("bunkeStart").disabled = false; retteCtl = null; return;
     }
