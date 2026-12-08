@@ -299,7 +299,7 @@
       sh.set(R.oppg, C.kom, "Kommentar til eleven", S.get({ ...hdr, fill: fillS, h: "left" }));
       for (let r = R.first; r <= last; r++) sh.set(r, C.kom, null, S.get({ border: 1, wrap: 1, h: "left" }));
 
-      // elevrader. k.rettet kan ha ferdige poeng per kandidatnummer: {3: {navn, poeng: {"1a": 2}}}
+      // elevrader. k.rettet kan ha ferdige poeng per kandidatnummer: {3: {navn, poeng: {"1|1a": 2}}}
       const idSt = S.get({ h: "center", border: 1, color: "52606D" }), nameSt = S.get({ border: 1 });
       const rettet = k.rettet || {};
       for (let r = R.first; r <= last; r++) {
@@ -307,7 +307,8 @@
         sh.set(r, 1, kand, idSt);
         sh.set(r, 2, fasit && fasit.navn ? String(fasit.navn).slice(0, 60) : null, nameSt);
         for (let j = 0; j < n; j++) {
-          const c = T1 + j, p = fasit && fasit.poeng ? fasit.poeng[tasks[j].nr] : undefined;
+          // Nøkkelen må ha med delen: del 2 kan begynne på oppgave 1a igjen.
+          const c = T1 + j, p = fasit && fasit.poeng ? fasit.poeng[tasks[j].del + "|" + tasks[j].nr] : undefined;
           const verdi = typeof p === "number" && isFinite(p) ? Math.max(0, Math.min(tasks[j].maks, p)) : { f: `${col(c)}$${R.maks}` };
           sh.set(r, c, verdi, S.get(div(c, { h: "center", border: 1 })));
         }

@@ -341,7 +341,12 @@
     if (T.oppgaver.some(o => !o.nr.trim())) err.push("Alle oppgaver må ha et nummer.");
     const ks = state.klasser.map(k => {
       const r = state.retting[k.id] || {}, rettet = {};
-      for (const kand of Object.keys(r)) if (r[kand] && r[kand].godkjent) rettet[kand] = { navn: r[kand].navn, poeng: r[kand].poeng };
+      for (const kand of Object.keys(r)) {
+        if (!r[kand] || !r[kand].godkjent) continue;
+        const poeng = {};                       // rettingen gjelder del 1, så nøkkelen merkes med det
+        for (const nr of Object.keys(r[kand].poeng || {})) poeng["1|" + nr] = r[kand].poeng[nr];
+        rettet[kand] = { navn: r[kand].navn, poeng };
+      }
       return { navn: k.navn.trim(), antall: Math.round(num(k.antall)), rettet };
     });
     if (ks.some(k => !k.navn)) err.push("Skriv inn klassenavn.");
