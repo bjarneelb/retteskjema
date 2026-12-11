@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Egenvurdering</title>
+<style>
+/* Lyst tema med vilje: siden skal også skrives ut. */
+:root{
+  --bg:#F3F5F2; --surface:#FFFFFF; --ink:#1B2A2F; --muted:#5A6A6F; --line:#D3DAD6; --accent:#1F5F7A; --accent-ink:#FFFFFF;
+  --soft:#E9EEEB; --del1:#DCE6F2; --del2:#FCE8D5;
+  --good:#2E7D4F; --good-bg:#C9EBCF; --warn:#8A6500; --warn-bg:#FFE99A; --bad:#A9322B; --bad-bg:#F8C4C4;
+  --display:"Bricolage Grotesque","Trebuchet MS",sans-serif; --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:400 16px/1.55 var(--body);font-variant-numeric:tabular-nums}
+.wrap{max-width:780px;margin:0 auto;padding:20px 16px 60px;display:flex;flex-direction:column;gap:16px}
+h1{font:700 26px/1.15 var(--display);margin:0;text-wrap:balance}
+h2{font:700 21px/1.2 var(--display);margin:0;text-wrap:balance}
+h3{font:600 13px/1.3 var(--body);margin:0;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+p{margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+button{font:500 15px/1.2 var(--body);color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:7px;padding:9px 14px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.big{padding:12px 20px;font-size:17px}
+button:disabled{opacity:.45;cursor:default}
+input[type=text],input[type=number]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.pill{font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--soft);color:var(--muted)}
+.pill.d1{background:var(--del1);color:#24435F} .pill.d2{background:var(--del2);color:#7A4A12}
+.prog{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent)}
+.opp{font-size:17px;white-space:pre-wrap}
+.oppbilde{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
+.losbilde{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:4px}
+.m-rot{white-space:nowrap}
+.m-rad{border-top:1px solid currentColor;padding:0 .15em;margin-left:.05em}
+.m-brok{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .2em;line-height:1.25}
+.m-brok .m-t{border-bottom:1px solid currentColor;padding:0 .25em}
+.m-brok .m-n{padding:0 .25em}
+.m-tab{border-collapse:collapse;margin:6px 0;font-size:.95em;background:var(--surface)}
+.m-tab th,.m-tab td{border:1px solid var(--line);padding:4px 10px;text-align:center}
+sup,sub{font-size:.72em}
+.sol{display:flex;flex-direction:column;gap:10px}
+.steg{background:var(--soft);border-radius:8px;padding:12px 14px;border-left:4px solid var(--accent)}
+.steg .nr{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.steg .u{font-size:19px;font-weight:600;margin:3px 0 2px;line-height:1.9;font-variant-numeric:tabular-nums}
+.steg .f{font-size:15px;color:var(--muted)}
+.steg.svar{border-left-color:var(--good);background:var(--good-bg)}
+.steg.svar .u{color:var(--good);margin:0}
+@media (prefers-reduced-motion:no-preference){.steg{animation:inn .18s ease-out}@keyframes inn{from{opacity:0;transform:translateY(-4px)}}}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.opts.niva button[aria-pressed=true][data-v=Lav]{background:var(--good);border-color:var(--good);color:#fff}
+.opts.niva button[aria-pressed=true][data-v=Middels]{background:var(--warn);border-color:var(--warn);color:#fff}
+.opts.niva button[aria-pressed=true][data-v="Høy"]{background:var(--bad);border-color:var(--bad);color:#fff}
+.fasit{border-left:4px solid var(--accent);background:var(--soft);padding:10px 14px;border-radius:0 8px 8px 0}
+.fasit.ja{border-color:var(--good);background:var(--good-bg);color:var(--good)}
+.fasit.nei{border-color:var(--warn);background:var(--warn-bg);color:var(--warn)}
+.dots{display:flex;flex-wrap:wrap;gap:4px}
+.dots button{width:30px;height:26px;padding:0;font-size:11px;border-radius:5px;background:var(--surface)}
+.dots button[data-s=done]{background:var(--good-bg);border-color:var(--good-bg);color:var(--good)}
+.dots button[aria-current=true]{outline:2px solid var(--accent);outline-offset:1px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+th{background:var(--soft);font-weight:600;font-size:13.5px}
+td.n,th.n{text-align:center;width:1%;white-space:nowrap}
+.bar{display:block;height:9px;border-radius:5px;background:var(--soft);overflow:hidden;min-width:70px}
+.bar i{display:block;height:100%}
+.g i{background:var(--good)} .y i{background:var(--warn)} .r i{background:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.tile b{display:block;font:700 22px/1.1 var(--display)} .tile span{font-size:12.5px;color:var(--muted)}
+.kar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.kar input{width:90px;font:700 28px/1 var(--display);text-align:center;padding:10px}
+@media print{
+  body{background:#fff} .wrap{max-width:none;padding:0} .noprint{display:none!important}
+  .card{border:0;padding:0;page-break-inside:avoid} .bar{border:1px solid var(--line)}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="tittel">Egenvurdering</h1>
+    <p class="muted small" id="undertittel"></p>
+  </header>
+
+  <section class="card noprint" id="start">
+    <h2>Slik gjør du det</h2>
+    <p>Du går gjennom én oppgave om gangen. Først ser du oppgaven, så henter du fram løsningsforslaget og sammenligner med din egen besvarelse.</p>
+    <p>For hver oppgave gir du deg selv poeng, krysser av for hvor godt du har vist utregning eller forklaring, og gjetter på om oppgaven er lav, middels eller høy. Etterpå får du vite hva læreren har satt.</p>
+    <p>Til slutt får du en oppsummering med poeng per tema og nivå, der du setter din egen karakter. Den kan du skrive ut eller laste ned og vise til læreren.</p>
+    <p class="muted small">Ingenting sendes noe sted. Svarene dine ligger bare i nettleseren på denne enheten.</p>
+    <label class="small muted" style="display:flex;flex-direction:column;gap:4px;max-width:320px">Navn (valgfritt, kommer med på utskriften)<input type="text" id="navn" autocomplete="name"></label>
+    <div class="row"><button class="primary big" id="btnStart" type="button">Start</button><button id="btnFortsett" type="button" hidden>Fortsett der jeg slapp</button></div>
+  </section>
+
+  <section class="card noprint" id="oppgave" hidden>
+    <div class="spread">
+      <div class="row"><span class="pill" id="oNr"></span><span class="pill" id="oDel"></span><span class="pill" id="oMaks"></span></div>
+      <span class="small muted" id="oTeller"></span>
+    </div>
+    <div class="prog"><i id="oProg"></i></div>
+    <p class="opp" id="oTekst"></p>
+    <img class="oppbilde" id="oBilde" alt="Utklipp av oppgaven fra oppgavesettet" hidden>
+
+    <div id="oSolWrap">
+      <button id="btnVis" type="button">Vis løsningsforslag</button>
+      <div class="sol" id="oSol" hidden></div>
+    </div>
+
+    <div>
+      <h3>Hvor mange poeng vil du gi deg selv?</h3>
+      <div class="opts" id="oPoeng" style="margin-top:8px"></div>
+    </div>
+    <div id="oForklaringBoks">
+      <h3>Har du vist utregning eller forklart hva du gjorde?</h3>
+      <div class="opts" id="oForklaring" style="margin-top:8px">
+        <button type="button" data-v="ingen">Ingen</button><button type="button" data-v="litt">Litt</button><button type="button" data-v="god">God</button>
+      </div>
+    </div>
+    <p class="small muted" id="oIngenUtregning" hidden>Denne oppgaven krever ingen utregning, bare svar.</p>
+    <div>
+      <h3>Hvor vanskelig synes du oppgaven var?</h3>
+      <div class="opts niva" id="oNiva" style="margin-top:8px">
+        <button type="button" data-v="Lav">Lav</button><button type="button" data-v="Middels">Middels</button><button type="button" data-v="Høy">Høy</button>
+      </div>
+    </div>
+    <div class="fasit" id="oSvar" hidden></div>
+    <div class="spread">
+      <button id="btnForrige" type="button">Forrige</button>
+      <div class="row"><button id="btnSjekk" class="primary" type="button">Ferdig med oppgaven</button><button id="btnNeste" class="primary" type="button" hidden>Neste oppgave</button></div>
+    </div>
+    <div class="dots" id="dots"></div>
+  </section>
+
+  <section class="card" id="slutt" hidden>
+    <div class="spread"><h2>Min egenvurdering</h2><span class="small muted" id="sNavn"></span></div>
+    <div class="tiles" id="sTiles"></div>
+    <div><h3 style="margin-bottom:8px">Poeng per nivå</h3><table id="sNiva"></table></div>
+    <div><h3 style="margin-bottom:8px">Poeng per tema</h3><table id="sTema"></table></div>
+    <div><h3 style="margin-bottom:8px">Utregning og forklaring</h3><p id="sForklaring" class="small"></p></div>
+    <div><h3 style="margin-bottom:8px">Vurderte jeg vanskegraden likt som læreren?</h3><p id="sNivaTreff" class="small"></p></div>
+    <div>
+      <h3 style="margin-bottom:8px">Karaktergrenser</h3>
+      <table id="sGrenser"></table>
+      <p class="kar" style="margin-top:12px"><span><b>Karakteren jeg vil gi meg selv:</b></span><input type="text" id="minKar" inputmode="numeric" maxlength="1" aria-label="Min karakter"></p>
+      <label class="small muted" style="display:flex;flex-direction:column;gap:4px;margin-top:10px">Hvorfor? Hva vil jeg øve mer på?<input type="text" id="minKomm" autocomplete="off"></label>
+    </div>
+    <div><h3 style="margin-bottom:8px">Alle oppgaver</h3><div style="overflow-x:auto"><table id="sAlle"></table></div></div>
+    <div class="row noprint">
+      <button class="primary" id="btnSkrivUt" type="button">Skriv ut eller lagre som PDF</button>
+      <button id="btnLast" type="button">Last ned oppsummeringen</button>
+      <button id="btnTilbake" type="button">Tilbake til oppgavene</button>
+    </div>
+    <p class="muted small noprint">Vis oppsummeringen til læreren, så får du se lærerens vurdering og kan sammenligne.</p>
+  </section>
+</div>
+
+<script id="data" type="application/json">{"navn":"Eksempelprøve","grenser":[90,70,50,30,10],"tema":["Algebra","Brøk"],"oppgaver":[{"nr":"1a","del":1,"maks":1,"fasit":"-2","niva":"Lav","tema":["Algebra"],"tekst":"Regn ut 3 - 5.","losning":"Du skal trekke 5 fra 3.\n3 - 5 = -2\nSvar: -2"},{"nr":"2","del":2,"maks":2,"fasit":"1/2","niva":"Middels","tema":["Brøk"],"tekst":"Regn ut 1/4 + 1/4.","losning":"Nevnerne er like, så du legger sammen tellerne.\n1/4 + 1/4 = 2/4 = 1/2\nSvar: 1/2"}]}</script>
+<script id="matte">/*__MATTE__*/</script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var M = window.Matte;
+  var D = JSON.parse($("data").textContent);
+  var O = D.oppgaver || [], NIVA = ["Lav", "Middels", "Høy"];
+  var FORKL = { ingen: "ingen forklaring", litt: "litt forklaring", god: "god forklaring" };
+  var KEY = "egenvurdering." + (D.id || D.navn || "prove");
+  var maksTot = O.reduce(function (a, o) { return a + o.maks; }, 0);
+  var svar = O.map(function () { return { poeng: null, forklaring: null, niva: null, vist: 0, ferdig: false }; });
+  var elev = { navn: "", kar: "", komm: "" }, i = 0;
+
+  function fmt(n) { return String(Math.round(n * 100) / 100).replace(".", ","); }
+  function pst(a, b) { return b > 0 ? Math.round(a / b * 100) : 0; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ svar: svar, elev: elev, i: i })); } catch (e) { } }
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+
+  /* ----- løsning i steg ----- */
+  function parseLosning(tekst) {
+    var linjer = String(tekst || "").split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
+    return linjer.map(function (l) {
+      if (/^svar\s*:/i.test(l)) return { u: l, svar: true };
+      var k = l.indexOf("|");
+      if (k >= 0) return { u: l.slice(0, k).trim(), f: l.slice(k + 1).trim() };
+      return /[=<>≈]/.test(l) && l.length < 60 ? { u: l } : { f: l };   // eldre løsninger uten skilletegn
+    });
+  }
+  var steg = [];
+  function tegnSteg() {
+    var vist = !!svar[i].vist;
+    $("btnVis").hidden = vist;
+    $("oSol").hidden = !vist;
+    var antall = steg.filter(function (st) { return !st.svar && st.u; }).length, teller = 0;
+    $("oSol").innerHTML = (vist ? steg : []).map(function (st) {
+      if (!st.svar && st.u) teller++;
+      return '<div class="steg' + (st.svar ? " svar" : "") + '">'
+        + (st.svar || !st.u ? "" : '<div class="nr">Steg ' + teller + (antall > 1 ? " av " + antall : "") + "</div>")
+        + (st.u ? '<div class="u">' + (M ? M.blokk(st.u) : esc(st.u)) + "</div>" : "")
+        + (st.f ? '<div class="f">' + (M ? M.blokk(st.f) : esc(st.f)) + "</div>" : "") + "</div>";
+    }).join("") + (vist && O[i].losningsbilde ? '<img class="losbilde" src="' + O[i].losningsbilde + '" alt="Løsningen skrevet for hånd">' : "");
+  }
+
+  /* ----- en oppgave ----- */
+  function trinn(n) {   // poengknapper: hele og halve poeng opp til maks
+    var step = (n * 2) % 1 === 0 && n % 1 !== 0 ? 0.5 : (n <= 3 ? 0.5 : 1), out = [];
+    for (var v = 0; v <= n + 1e-9; v += step) out.push(Math.round(v * 100) / 100);
+    if (out[out.length - 1] !== n) out.push(n);
+    return out.length > 9 ? out.filter(function (v) { return v % 1 === 0 || v === n; }) : out;
+  }
+  function press(box, val) {
+    [].forEach.call(box.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === String(val))); });
+  }
+  function visOppgave() {
+    var o = O[i], s = svar[i];
+    $("oNr").textContent = "Oppgave " + o.nr;
+    $("oDel").textContent = "Del " + o.del; $("oDel").className = "pill d" + o.del;
+    $("oMaks").textContent = fmt(o.maks) + " poeng";
+    $("oTeller").textContent = (i + 1) + " av " + O.length;
+    $("oProg").style.width = ((i + 1) / O.length * 100) + "%";
+    var oppgtekst = o.bilde ? "" : (o.tekst || "Se oppgave " + o.nr + " i oppgavesettet.");
+    if (M) $("oTekst").innerHTML = M.blokk(oppgtekst); else $("oTekst").textContent = oppgtekst;
+    $("oTekst").hidden = !!o.bilde;                  // bildet viser oppgaveteksten slik den står i prøven
+    $("oBilde").hidden = !o.bilde;
+    if (o.bilde) { $("oBilde").src = o.bilde; $("oBilde").alt = o.tekst || ("Oppgave " + o.nr + " slik den står i oppgavesettet"); }
+    else $("oBilde").removeAttribute("src");
+    steg = parseLosning(o.losning || "Læreren har ikke lagt inn løsningsforslag for denne oppgaven.");
+    tegnSteg();
+    $("oPoeng").innerHTML = trinn(o.maks).map(function (v) {
+      return '<button type="button" data-v="' + v + '">' + fmt(v) + "</button>";
+    }).join("");
+    press($("oPoeng"), s.poeng); press($("oForklaring"), s.forklaring); press($("oNiva"), s.niva);
+    $("oForklaringBoks").hidden = !!o.ingenUtregning;
+    $("oIngenUtregning").hidden = !o.ingenUtregning;
+    var ferdig = s.ferdig;
+    $("oSvar").hidden = !ferdig;
+    if (ferdig) {
+      var riktig = s.niva === o.niva;
+      $("oSvar").className = "fasit " + (s.niva ? (riktig ? "ja" : "nei") : "");
+      $("oSvar").innerHTML = (s.niva ? (riktig ? "<b>Du vurderte vanskegraden likt som læreren.</b> " : "<b>Læreren vurderte den annerledes.</b> ") : "")
+        + "Læreren har satt vanskegraden til <b>" + esc(o.niva.toLowerCase()) + "</b>"
+        + (o.tema && o.tema.length ? ", tema " + esc(o.tema.join(", ").toLowerCase()) : "") + "."
+        + (o.fasit ? "<br>Fasit: <b>" + (M ? M.uttrykk(o.fasit) : esc(o.fasit)) + "</b>" : "");
+    }
+    $("btnSjekk").hidden = ferdig; $("btnNeste").hidden = !ferdig;
+    $("btnNeste").textContent = i === O.length - 1 ? "Se oppsummeringen" : "Neste oppgave";
+    $("btnForrige").disabled = i === 0;
+    $("dots").innerHTML = O.map(function (o2, j) {
+      return '<button type="button" data-g="' + j + '" data-s="' + (svar[j].ferdig ? "done" : "") + '" aria-current="' + (j === i) + '" aria-label="Oppgave ' + esc(o2.nr) + '">' + esc(o2.nr) + "</button>";
+    }).join("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function gaTil(n) { i = Math.max(0, Math.min(O.length - 1, n)); vis("oppgave"); visOppgave(); save(); }
+  function vis(hvilken) { ["start", "oppgave", "slutt"].forEach(function (id) { $(id).hidden = id !== hvilken; }); }
+
+  $("btnVis").onclick = function () { svar[i].vist = 1; tegnSteg(); save(); };
+  $("oPoeng").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; svar[i].poeng = parseFloat(b.dataset.v); press(this, b.dataset.v); save(); };
+  $("oForklaring").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; svar[i].forklaring = b.dataset.v; press(this, b.dataset.v); save(); };
+  $("oNiva").onclick = function (e) { var b = e.target.closest("button"); if (!b) return; svar[i].niva = b.dataset.v; press(this, b.dataset.v); save(); };
+  $("btnSjekk").onclick = function () {
+    if (svar[i].poeng == null) { alert("Gi deg selv poeng først."); return; }
+    svar[i].ferdig = true; visOppgave(); save();
+  };
+  $("btnNeste").onclick = function () { if (i === O.length - 1) oppsummer(); else gaTil(i + 1); };
+  $("btnForrige").onclick = function () { gaTil(i - 1); };
+  $("dots").onclick = function (e) { var b = e.target.closest("button"); if (b) gaTil(Number(b.dataset.g)); };
+  $("btnTilbake").onclick = function () { vis("oppgave"); visOppgave(); };
+  $("btnStart").onclick = function () { elev.navn = $("navn").value.trim(); gaTil(0); };
+  $("minKar").oninput = function () { elev.kar = this.value.replace(/[^1-6]/g, "").slice(0, 1); this.value = elev.kar; save(); };
+  $("minKomm").oninput = function () { elev.komm = this.value; save(); };
+
+  /* ----- oppsummering ----- */
+  function sumFor(test) {
+    var p = 0, m = 0;
+    O.forEach(function (o, j) { if (!test(o)) return; m += o.maks; p += (svar[j].poeng || 0); });
+    return { p: p, m: m };
+  }
+  function radTabell(rader) {
+    return "<tr><th>Område</th><th class=\"n\">Poeng</th><th class=\"n\">Maks</th><th class=\"n\">Prosent</th><th></th></tr>" + rader.map(function (r) {
+      var pc = pst(r.p, r.m), kl = r.m === 0 ? "" : pc >= 100 ? "g" : pc > 0 ? "y" : "r";
+      return "<tr><td>" + esc(r.navn) + '</td><td class="n">' + fmt(r.p) + '</td><td class="n">' + fmt(r.m) + '</td><td class="n">' + (r.m ? pc + " %" : "–")
+        + '</td><td><span class="bar ' + kl + '"><i style="width:' + pc + '%"></i></span></td></tr>';
+    }).join("");
+  }
+  function oppsummer() {
+    var tot = sumFor(function () { return true; });
+    $("sNavn").textContent = (elev.navn ? elev.navn + " · " : "") + D.navn;
+    $("sTiles").innerHTML = [
+      [fmt(tot.p) + " av " + fmt(maksTot), "poeng totalt"], [pst(tot.p, maksTot) + " %", "av mulige poeng"],
+      [fmt(sumFor(function (o) { return o.del === 1; }).p), "poeng på del 1"], [fmt(sumFor(function (o) { return o.del === 2; }).p), "poeng på del 2"],
+    ].map(function (t) { return "<div class=\"tile\"><b>" + esc(t[0]) + "</b><span>" + esc(t[1]) + "</span></div>"; }).join("");
+    $("sNiva").innerHTML = radTabell(NIVA.map(function (n) { var s = sumFor(function (o) { return o.niva === n; }); return { navn: n, p: s.p, m: s.m }; }));
+    $("sTema").innerHTML = (D.tema || []).length
+      ? radTabell((D.tema || []).map(function (t) { var s = sumFor(function (o) { return (o.tema || []).indexOf(t) >= 0; }); return { navn: t, p: s.p, m: s.m }; }))
+      : "<tr><td>Læreren har ikke delt inn oppgavene i tema.</td></tr>";
+    var f = { ingen: 0, litt: 0, god: 0, "": 0 }, kreves = 0;
+    svar.forEach(function (s, j) { if (O[j].ingenUtregning) return; kreves++; f[s.forklaring || ""]++; });
+    $("sForklaring").innerHTML = !kreves
+      ? "Ingen av oppgavene krevde at du viste utregning."
+      : "Av <b>" + kreves + "</b> oppgaver som krevde utregning eller forklaring, har du god forklaring på <b>" + f.god + "</b>, litt forklaring på <b>" + f.litt + "</b>, og ingen forklaring på <b>" + f.ingen + "</b>."
+        + (f.ingen + f.litt > kreves / 3 ? " <b>Dette bør du øve på:</b> vis utregningen og skriv hva du gjør, også når du klarer å regne i hodet." : "")
+        + (O.length > kreves ? " De andre " + (O.length - kreves) + " oppgavene trengte bare svar." : "");
+    var treff = 0, satt = 0;
+    svar.forEach(function (s, j) { if (!s.niva) return; satt++; if (s.niva === O[j].niva) treff++; });
+    $("sNivaTreff").innerHTML = satt ? "Du vurderte vanskegraden likt som læreren på <b>" + treff + "</b> av <b>" + satt + "</b> oppgaver." : "Du har ikke vurdert vanskegraden.";
+    $("sGrenser").innerHTML = "<tr><th class=\"n\">Karakter</th><th class=\"n\">Fra og med</th><th class=\"n\">Poeng</th></tr>" + [6, 5, 4, 3, 2, 1].map(function (g, k) {
+      var pc = k < 5 ? D.grenser[k] : 0, p = Math.round(pc / 100 * maksTot * 10) / 10;
+      var min = k < 5 ? tot.p >= p : true, over = k > 0 && tot.p >= Math.round(D.grenser[k - 1] / 100 * maksTot * 10) / 10;
+      return '<tr' + (min && !over ? ' style="background:var(--good-bg);font-weight:600"' : "") + '><td class="n">' + g + '</td><td class="n">' + fmt(pc) + ' %</td><td class="n">' + fmt(p) + "</td></tr>";
+    }).join("");
+    $("sAlle").innerHTML = "<tr><th>Oppgave</th><th class=\"n\">Del</th><th class=\"n\">Mine poeng</th><th class=\"n\">Maks</th><th class=\"n\">Nivå</th><th>Forklaring</th><th>Tema</th></tr>"
+      + O.map(function (o, j) {
+        var s = svar[j], pc = o.maks > 0 ? (s.poeng || 0) / o.maks : 0;
+        return "<tr><td><b>" + esc(o.nr) + '</b></td><td class="n">' + o.del + '</td><td class="n" style="background:' + (s.poeng == null ? "transparent" : pc >= 1 ? "var(--good-bg)" : pc > 0 ? "var(--warn-bg)" : "var(--bad-bg)") + '">'
+          + (s.poeng == null ? "–" : fmt(s.poeng)) + '</td><td class="n">' + fmt(o.maks) + '</td><td class="n">' + esc(o.niva) + "</td><td>" + (o.ingenUtregning ? "trengs ikke" : esc(FORKL[s.forklaring] || "–")) + "</td><td>" + esc((o.tema || []).join(", ")) + "</td></tr>";
+      }).join("");
+    $("minKar").value = elev.kar; $("minKomm").value = elev.komm;
+    vis("slutt"); save(); window.scrollTo({ top: 0 });
+  }
+  $("btnSkrivUt").onclick = function () { window.print(); };
+  $("btnLast").onclick = function () {
+    var doc = "<!DOCTYPE html><html lang=\"nb\"><head><meta charset=\"utf-8\"><title>Egenvurdering – " + esc(elev.navn || D.navn) + "</title><style>"
+      + "body{font:15px/1.5 'Segoe UI',system-ui,sans-serif;color:#1B2A2F;max-width:780px;margin:24px auto;padding:0 16px}"
+      + "h1{font-size:22px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#5A6A6F;margin:22px 0 6px}"
+      + "table{border-collapse:collapse;width:100%;font-size:14px;margin-bottom:6px}th,td{border:1px solid #D3DAD6;padding:5px 9px;text-align:left}"
+      + "th{background:#E9EEEB}.n{text-align:center}.bar{display:none}</style></head><body>"
+      + "<h1>Egenvurdering: " + esc(D.navn) + "</h1><p>" + (elev.navn ? "<b>" + esc(elev.navn) + "</b> · " : "") + new Date().toLocaleDateString("nb-NO") + "</p>"
+      + "<h3>Poeng</h3><table>" + radTabell([
+        { navn: "Del 1", p: sumFor(function (o) { return o.del === 1; }).p, m: sumFor(function (o) { return o.del === 1; }).m },
+        { navn: "Del 2", p: sumFor(function (o) { return o.del === 2; }).p, m: sumFor(function (o) { return o.del === 2; }).m },
+        { navn: "Totalt", p: sumFor(function () { return true; }).p, m: maksTot },
+      ]) + "</table>"
+      + "<h3>Poeng per nivå</h3><table>" + $("sNiva").innerHTML + "</table>"
+      + "<h3>Poeng per tema</h3><table>" + $("sTema").innerHTML + "</table>"
+      + "<h3>Utregning og forklaring</h3><p>" + $("sForklaring").innerHTML + "</p>"
+      + "<h3>Vanskegrad</h3><p>" + $("sNivaTreff").innerHTML + "</p>"
+      + "<h3>Min karakter</h3><p style=\"font-size:26px;font-weight:700\">" + esc(elev.kar || "—") + "</p><p>" + esc(elev.komm) + "</p>"
+      + "<h3>Karaktergrenser</h3><table>" + $("sGrenser").innerHTML + "</table>"
+      + "<h3>Alle oppgaver</h3><table>" + $("sAlle").innerHTML + "</table></body></html>";
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" }));
+    a.download = "Egenvurdering_" + (elev.navn || "elev").replace(/[^\wÆØÅæøå -]/g, "").replace(/\s+/g, "_") + ".html";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  };
+
+  /* ----- oppstart ----- */
+  $("tittel").textContent = "Egenvurdering: " + D.navn;
+  $("undertittel").textContent = O.length + " oppgaver · " + fmt(maksTot) + " poeng totalt";
+  if (!O.length) { $("start").innerHTML = "<p>Denne filen inneholder ingen oppgaver.</p>"; }
+  var lagret = load();
+  if (lagret && lagret.svar && lagret.svar.length === O.length && lagret.svar.some(function (s) { return s.ferdig; })) {
+    svar = lagret.svar; elev = lagret.elev || elev; $("navn").value = elev.navn || "";
+    var b = $("btnFortsett"); b.hidden = false;
+    b.onclick = function () { gaTil(Math.min(lagret.i || 0, O.length - 1)); };
+  }
+})();
+</script>
+</body>
+</html>

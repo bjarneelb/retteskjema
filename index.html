@@ -132,6 +132,19 @@ table.rette .fas{color:var(--muted)}
 table.rette .elevsvar{font-weight:600;font-size:16px}
 table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--warn)} table.rette .elevsvar.rd{color:var(--bad)}
 .flagg{color:var(--warn);font-weight:600}
+.card .head{width:100%}
+button.fold{margin-left:auto;background:transparent;border-color:transparent;color:var(--muted);font-size:15px;line-height:1;padding:4px 8px}
+button.fold:hover{border-color:var(--line)}
+.card.lukket > *:not(.head){display:none}
+.card.lukket button.fold{transform:rotate(-90deg)}
+.foldsum{order:3}
+.card:not(.lukket) .foldsum{display:none}
+.sidedel{margin-bottom:10px}
+.miniark{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.miniark img{height:150px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:zoom-in;flex:none}
+.miniark img:hover{border-color:var(--accent)}
+#storOverlegg{position:fixed;inset:0;background:rgba(10,20,24,.88);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;cursor:zoom-out}
+#storOverlegg img{max-width:100%;max-height:100%;border-radius:8px;background:#fff}
 .bunke{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0;background:var(--soft)}
 .bunke .file span,.bunke input{background:var(--surface)}
 .chk input{width:16px;height:16px;accent-color:var(--accent)}
@@ -173,7 +186,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
   <div class="banner" id="undoBar" hidden><span id="undoText"></span><button id="btnUndo" type="button">Angre</button></div>
 
   <section class="card" aria-labelledby="h-prove">
-    <div class="head"><span class="step">1</span><h2 id="h-prove">Prøven</h2></div>
+    <div class="head"><span class="step">1</span><h2 id="h-prove">Prøven</h2><button type="button" class="fold" data-fold="1" aria-expanded="true" aria-label="Slå sammen eller åpne steget">▾</button><span class="foldsum note"></span></div>
     <div class="row">
       <label class="f grow">Navn på prøven<input type="text" id="navn" autocomplete="off"></label>
     </div>
@@ -192,7 +205,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
   </section>
 
   <section class="card" aria-labelledby="h-tema">
-    <div class="head"><span class="step">2</span><h2 id="h-tema">Tema</h2><span class="note">En oppgave kan telle på flere tema.</span></div>
+    <div class="head"><span class="step">2</span><h2 id="h-tema">Tema</h2><button type="button" class="fold" data-fold="2" aria-expanded="true" aria-label="Slå sammen eller åpne steget">▾</button><span class="foldsum note"></span><span class="note">En oppgave kan telle på flere tema.</span></div>
     <div class="temaer" id="temaer"></div>
     <form class="row" id="temaForm">
       <label class="f grow">Nytt tema<input type="text" id="nyttTema" placeholder="f.eks. Likninger" autocomplete="off"></label>
@@ -201,7 +214,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
   </section>
 
   <section class="card" aria-labelledby="h-oppg">
-    <div class="head"><span class="step">3</span><h2 id="h-oppg">Oppgaver</h2><span class="note">Del 1 uten hjelpemidler, del 2 med kalkulator.</span></div>
+    <div class="head"><span class="step">3</span><h2 id="h-oppg">Oppgaver</h2><button type="button" class="fold" data-fold="3" aria-expanded="true" aria-label="Slå sammen eller åpne steget">▾</button><span class="foldsum note"></span><span class="note">Del 1 uten hjelpemidler, del 2 med kalkulator.</span></div>
     <div class="row" id="tjenesteRad" hidden>
       <label class="f grow" style="max-width:360px">Adresse til skolens tjeneste<input type="text" id="tjenesteUrl" placeholder="https://..." autocomplete="off" spellcheck="false"></label>
       <label class="f" style="width:170px">Passord<input type="password" id="tjenestePassord" autocomplete="off"></label>
@@ -252,7 +265,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
   </section>
 
   <section class="card" aria-labelledby="h-klasse">
-    <div class="head"><span class="step">4</span><h2 id="h-klasse">Klasse og nedlasting</h2></div>
+    <div class="head"><span class="step">4</span><h2 id="h-klasse">Klasse og nedlasting</h2><button type="button" class="fold" data-fold="4" aria-expanded="true" aria-label="Slå sammen eller åpne steget">▾</button><span class="foldsum note"></span></div>
     <div id="klasser" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="row"><button type="button" id="btnAddKlasse">Legg til en klasse til</button><span class="note">Hver klasse får sitt eget ark i samme fil, og statistikken viser klassene samlet.</span></div>
     <div>
@@ -271,7 +284,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
   </section>
 
   <section class="card" aria-labelledby="h-los">
-    <div class="head"><span class="step">5</span><h2 id="h-los">Elevfil med egenvurdering</h2></div>
+    <div class="head"><span class="step">5</span><h2 id="h-los">Elevfil med egenvurdering</h2><button type="button" class="fold" data-fold="5" aria-expanded="true" aria-label="Slå sammen eller åpne steget">▾</button><span class="foldsum note"></span></div>
     <p class="lead">Elevene får en fil de åpner på egen enhet, klikker seg gjennom oppgave for oppgave, sammenligner med løsningsforslaget fra steg 3, gir seg selv poeng og setter sin egen karakter. Ingenting lagres på nett, og oppsummeringen laster de ned til slutt.</p>
     <div class="row"><button type="button" id="btnElevfil" class="primary big">Last ned elevfil (HTML)</button></div>
     <div class="msg" id="msgElev" role="status"></div>
@@ -279,7 +292,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
   </section>
 
   <section class="card" aria-labelledby="h-rette">
-    <div class="head"><span class="step">6</span><h2 id="h-rette">Rett del 1 fra skannet besvarelse</h2></div>
+    <div class="head"><span class="step">6</span><h2 id="h-rette">Rett del 1 fra skannet besvarelse</h2><button type="button" class="fold" data-fold="6" aria-expanded="true" aria-label="Slå sammen eller åpne steget">▾</button><span class="foldsum note"></span></div>
     <p class="lead">Last opp én elevs del 1, så leser systemet av svarene, sammenligner med fasiten og foreslår poeng. Du går gjennom forslagene og godkjenner. Det du godkjenner, fylles inn i retteskjemaet du laster ned i steg 4.</p>
     <p class="note"><b>Les dette før du bruker ekte besvarelser.</b> Sidene sendes til språkmodellen for å bli lest. Står elevens navn på arket, sendes navnet med. Bruk kandidatnummer på arkene. Forslagene kan være feil, særlig på utydelig håndskrift, så hver oppgave må kontrolleres av deg.</p>
     <p class="note" id="retteAdvarsel"></p>
@@ -287,7 +300,8 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
       <div class="row" style="margin-bottom:12px">
         <label class="f" style="width:160px">Klasse<select id="retteKlasse"></select></label>
         <label class="f grow" style="max-width:260px">Navn på kandidaten (valgfritt)<input type="text" id="retteNavn" placeholder="Brukes i retteskjemaet" autocomplete="off"></label>
-        <label class="file" style="align-self:flex-end"><span>Last opp del 1 (PDF eller bilder)</span><input type="file" id="retteFil" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" multiple></label>
+        <label class="f" style="width:150px">Hvilken del<span class="seg" id="retteDel"><button type="button" data-v="1" aria-pressed="true">Del 1</button><button type="button" data-v="2" aria-pressed="false">Del 2</button></span></label>
+        <label class="file" style="align-self:flex-end"><span>Last opp besvarelse (PDF eller bilder)</span><input type="file" id="retteFil" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" multiple></label>
         <button type="button" id="retteStop" style="align-self:flex-end" hidden>Stopp</button>
       </div>
       <p id="retteTall" class="note"></p>
@@ -295,6 +309,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
         <h3 style="margin-bottom:8px">Hele klassen på én gang</h3>
         <div class="row">
           <label class="file"><span>Last opp bunken (PDF eller bilder)</span><input type="file" id="bunkeFil" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" multiple></label>
+          <label class="f" style="width:150px">Hvilken del<span class="seg" id="bunkeDel"><button type="button" data-v="1" aria-pressed="true">Del 1</button><button type="button" data-v="2" aria-pressed="false">Del 2</button></span></label>
           <label class="f" style="width:130px">Første kandidat<input type="number" id="bunkeFra" min="1" max="200" value="1"></label>
           <button type="button" id="bunkeStop" style="align-self:flex-end" hidden>Stopp</button>
         </div>
@@ -319,11 +334,21 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
       <div class="dots" id="retteKand"></div>
       <div class="msg" id="msgRette" role="status"></div>
       <div class="spread" style="margin-top:12px"><h3 id="retteTittel"></h3><span class="note" id="retteSum"></span></div>
+      <p class="note" id="retteLest"></p>
       <div class="scroll" style="margin-top:6px"><table class="rette" id="retteTabell"></table></div>
       <div class="row" style="margin-top:12px">
         <button type="button" id="retteGodkjenn" class="primary" hidden>Godkjenn og gå videre</button>
         <button type="button" id="retteNullstill" class="ghost">Nullstill kandidaten</button>
       </div>
+      <div id="retteSiderBoks" hidden>
+        <div class="spread" style="margin:16px 0 6px"><h3>Elevens sider</h3><button type="button" id="slettSider" class="ghost">Slett lagrede sider</button></div>
+        <p class="note">Sidene ligger lagret i nettleseren på denne maskinen, ikke på nett. Klikk på en side for å se den stor.</p>
+        <div id="retteSider"></div>
+      </div>
+      <h3 style="margin:18px 0 6px">Poeng fra et utfylt retteskjema</h3>
+      <p class="note">Har du ført poeng i Excel, kan du laste opp filen her, så fylles de inn. Celler du aldri har rørt, leses som full pott.</p>
+      <div class="row"><label class="file"><span>Last opp utfylt retteskjema (xlsx)</span><input type="file" id="lesArk" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
+      <div class="msg" id="msgArk" role="status"></div>
       <h3 style="margin:18px 0 6px">Oppsummering til eleven</h3>
       <p class="note">Samme oversikt som eleven får i egenvurderingen, men med dine poeng. Del 2 må føres inn i tabellen over for at totalen skal bli riktig.</p>
       <div class="row">
@@ -335,6 +360,7 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
     </div>
   </section>
 </div>
+<div id="storOverlegg" hidden><img id="storBilde" alt="Elevens side"></div>
 <script src="matte.js"></script>
 <script src="gen.js"></script>
 <script src="elev-mal.js"></script>

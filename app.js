@@ -205,7 +205,7 @@
   function renderAll() {
     $("navn").value = state.test.navn;
     $("exBanner").hidden = !state.eksempel;
-    renderTema(); renderTasks(); renderKlasser(); renderSummary(); settModusValg(); renderRetting();
+    renderTema(); renderTasks(); renderKlasser(); renderSummary(); settModusValg(); renderRetting(); settSammendrag();
   }
 
   /* ---------- hendelser ---------- */
@@ -361,7 +361,7 @@
       await saveFile(name, bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       const ferdig = ks.reduce((a2, k) => a2 + Object.keys(k.rettet).length, 0);
       msg("msgXlsx", `Retteskjema for ${ks.map(k => `${k.navn} (${k.antall} elever)`).join(" og ")} er klart.`
-        + (ferdig ? ` Del 1 er fylt ut for ${ferdig} ${ferdig === 1 ? "kandidat" : "kandidater"} du har godkjent.` : ""), "ok");
+        + (ferdig ? ` Poengene er fylt ut for ${ferdig} ${ferdig === 1 ? "kandidat" : "kandidater"} du har godkjent.` : ""), "ok");
     } catch (e) { msg("msgXlsx", e && e.code ? dlError(e) : "Noe gikk galt: " + (e && e.message || e), "err"); }
   };
 
@@ -629,7 +629,7 @@
     return { pages, truncated: pdf.numPages > n };
   }
   /* ----- Word (.docx) ----- */
-  async function pakkUt(buf) {                      // leser zip-en uten eksternt bibliotek
+  async function pakkUt(buf, filter) {              // leser zip-en uten eksternt bibliotek
     const dv = new DataView(buf), u8 = new Uint8Array(buf), td = new TextDecoder();
     let eocd = -1;
     for (let i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
@@ -644,7 +644,7 @@
       const navn = td.decode(u8.subarray(p + 46, p + 46 + nLen));
       const start = lokal + 30 + dv.getUint16(lokal + 26, true) + dv.getUint16(lokal + 28, true);
       const data = u8.subarray(start, start + csize);
-      if (/^word\/(document\.xml|_rels\/document\.xml\.rels|media\/)/.test(navn)) {
+      if ((filter || /^word\/(document\.xml|_rels\/document\.xml\.rels|media\/)/).test(navn)) {
         filer.set(navn, metode === 0 ? data : new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()));
       }
       p += 46 + nLen + eLen + kLen;
@@ -1064,6 +1064,43 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     } catch (e) { msg("msgElev", dlError(e), "err"); }
   };
 
+  /* ----- elevenes sider lagres lokalt, utenfor den vanlige lagringen, som er for liten ----- */
+  const SIDELAGER = "retteskjema-sider";
+  let sideDb = null;
+  function apneSideDb() {
+    if (sideDb) return sideDb;
+    sideDb = new Promise((ok, nei) => {
+      try {
+        const r = indexedDB.open(SIDELAGER, 1);
+        r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("sider")) r.result.createObjectStore("sider"); };
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => nei(r.error);
+      } catch (e) { nei(e); }
+    }).catch(() => null);
+    return sideDb;
+  }
+  async function sideKall(modus, fn) {
+    const db = await apneSideDb(); if (!db) return null;
+    return new Promise(ok => {
+      try {
+        const t = db.transaction("sider", modus), s2 = t.objectStore("sider"), r = fn(s2);
+        t.oncomplete = () => ok(r && r.result !== undefined ? r.result : true);
+        t.onerror = t.onabort = () => ok(null);
+      } catch (e) { ok(null); }
+    });
+  }
+  const sideNokkel = (kid, kand, del) => `${kid}|${kand}|${del}`;
+  async function lagreSider(kid, kand, del, bilder) {
+    try { await sideKall("readwrite", s2 => s2.put(bilder.slice(0, 20), sideNokkel(kid, kand, del))); } catch (e) { }
+  }
+  async function hentLagredeSider(kid, kand, del) { return (await sideKall("readonly", s2 => s2.get(sideNokkel(kid, kand, del)))) || null; }
+  async function slettSiderFor(kid) {
+    const db = await apneSideDb(); if (!db) return;
+    const nokler = await sideKall("readonly", s2 => s2.getAllKeys());
+    if (!nokler || !nokler.length) return;
+    await sideKall("readwrite", s2 => { for (const n of nokler) if (String(n).startsWith(kid + "|")) s2.delete(n); });
+  }
+
   /* ---------- rette skannet besvarelse ----------
      Modellen leser elevens svar og foreslår poeng. Læreren godkjenner hver oppgave.
      Bildene sendes til modellen, men lagres ikke. Navn lagres bare lokalt. */
@@ -1071,14 +1108,23 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
 
   function rettingFor(kid, kand) {
     const k = state.retting[kid] || (state.retting[kid] = {});
-    return k[kand] || (k[kand] = { navn: "", poeng: {}, svar: {}, merknad: {}, usikker: {}, utregning: {}, godkjent: false, lest: false });
+    const r = k[kand] || (k[kand] = { navn: "", poeng: {}, svar: {}, merknad: {}, usikker: {}, utregning: {}, godkjent: false });
+    if (r.lest !== undefined) { r.lest1 = r.lest1 || r.lest === true; delete r.lest; }   // eldre lagring
+    r.lest1 = !!r.lest1; r.lest2 = !!r.lest2;
+    return r;
   }
   function del1() { return state.test.oppgaver.filter(o => o.del === 1); }
   function del2() { return state.test.oppgaver.filter(o => o.del === 2); }
-  function poengFor(r, o) {                      // del 1 ble lagret på nummer alene, del 2 med del foran
-    const a = r.poeng[pkey(o)], b = o.del === 1 ? r.poeng[o.nr] : undefined;
-    return typeof a === "number" ? a : typeof b === "number" ? b : undefined;
+  // Fram til nå ble del 1 lagret på oppgavenummeret alene. Nå brukes del og nummer,
+  // så 1a i del 1 og 1a i del 2 ikke blandes. Begge former leses.
+  function felt(kart, o) {
+    if (!kart) return undefined;
+    const a = kart[pkey(o)];
+    return a !== undefined ? a : (o.del === 1 ? kart[o.nr] : undefined);
   }
+  function settFelt(kart, o, verdi) { delete kart[o.nr]; kart[pkey(o)] = verdi; }
+  function poengFor(r, o) { const p = felt(r.poeng, o); return typeof p === "number" ? p : undefined; }
+  function erLest(r, del) { return del === 2 ? !!r.lest2 : !!r.lest1; }
   const pkey = o => o.del + "|" + o.nr;
   function renderRetting() {
     const ks = state.klasser.filter(k => k.navn.trim());
@@ -1090,21 +1136,24 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     const antall = klasse ? Math.max(1, Math.min(200, Math.round(num(klasse.antall)) || 1)) : 0;
     if (retteKand > antall) retteKand = 1;
 
-    $("retteAdvarsel").textContent = !d1.length ? "Prøven har ingen oppgaver i del 1."
+    $("retteAdvarsel").textContent = !state.test.oppgaver.length ? "Prøven har ingen oppgaver ennå."
       : !klasse ? "Skriv inn klassenavn i steg 4 først."
-        : !sample ? "Innlesing er ikke tilgjengelig nå, så besvarelser kan ikke leses automatisk." : "";
-    $("retteHoved").hidden = !d1.length || !klasse || !sample;
+        : !sample ? "Innlesing av skannede besvarelser er ikke tilgjengelig nå. Du kan fortsatt føre inn poeng for hånd, laste opp et utfylt retteskjema og lage oppsummeringer." : "";
+    $("retteHoved").hidden = !state.test.oppgaver.length || !klasse;
+    $("retteFil").disabled = !sample; $("bunkeFil").disabled = !sample;
+    document.querySelectorAll("#retteFil, #bunkeFil").forEach(i => i.closest(".file").classList.toggle("av", !sample));
     if ($("retteHoved").hidden) { $("retteTall").textContent = ""; $("retteKand").innerHTML = ""; return; }
     if (typeof settBunkeTall === "function") settBunkeTall();
 
     const data = state.retting[retteKlasse] || {};
     const ferdig = Object.values(data).filter(x => x.godkjent).length;
-    $("retteTall").innerHTML = `<b>${ferdig}</b> av <b>${antall}</b> kandidater er ferdig rettet på del 1. Oppgavene i del 2 retter du i Excel som før.`;
+    const lest2 = Object.values(data).filter(x => x.lest2).length;
+    $("retteTall").innerHTML = `<b>${ferdig}</b> av <b>${antall}</b> kandidater er ferdig godkjent.${lest2 ? ` ${lest2} har også del 2 lest inn.` : " Du kan lese inn del 1, del 2 eller begge."}`;
     const sok = ($("retteSok").value || "").trim().toLowerCase();
     let treff = 0;
     $("retteKand").innerHTML = Array.from({ length: antall }, (_, i) => {
       const n = i + 1, r = data[n];
-      const st = r && r.godkjent ? "godkjent" : r && r.lest ? "utkast" : "";
+      const st = r && r.godkjent ? "godkjent" : r && (r.lest1 || r.lest2) ? "utkast" : "";
       const navn = (r && r.navn) || "";
       const passer = !sok || String(n) === sok || navn.toLowerCase().includes(sok);
       if (sok && !passer) return "";
@@ -1118,38 +1167,29 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     const r = rettingFor(retteKlasse, retteKand);
     $("retteNavn").value = r.navn || "";
     $("retteTittel").textContent = `Kandidat ${retteKand}`;
-    $("retteGodkjenn").hidden = !r.lest;
+    $("retteGodkjenn").hidden = !(r.lest1 || r.lest2);
     $("retteGodkjenn").textContent = r.godkjent ? "Godkjent – åpne på nytt" : "Godkjenn og gå videre";
     $("retteSum").innerHTML = "";
-    if (!r.lest) {
-      $("retteTabell").innerHTML = `<tr><td class="empty">Last opp del 1 for kandidat ${retteKand}. Du kan laste opp en PDF eller bilder av sidene.</td></tr>`;
-      return;
-    }
+    $("retteLest").textContent = r.lest1 && r.lest2 ? "Begge deler er lest inn." : r.lest1 ? "Del 1 er lest inn. Del 2 kan lastes opp eller føres inn for hånd."
+      : r.lest2 ? "Del 2 er lest inn. Del 1 kan lastes opp eller føres inn for hånd." : "Ingen deler er lest inn ennå. Last opp en besvarelse, eller før inn poengene for hånd.";
     const feilKand = r.lestKandidat && String(retteKand) !== r.lestKandidat.replace(/^0+/, "");
     $("retteSum").innerHTML = (feilKand ? `<span class="flagg">Arket sier kandidat ${esc(r.lestKandidat)}.</span> · ` : "")
-      + sumTekst(r) + (d1.some(o => r.usikker[o.nr]) ? ` · <span class="flagg">${d1.filter(o => r.usikker[o.nr]).length} oppgaver er modellen usikker på</span>` : "");
+      + sumTekst(r) + (() => { const n2 = state.test.oppgaver.filter(o => felt(r.usikker, o)).length; return n2 ? ` · <span class="flagg">${n2} oppgaver er modellen usikker på</span>` : ""; })();
     $("oppsumTall").textContent = `${Object.values(state.retting[retteKlasse] || {}).filter(x => x.godkjent).length} godkjente kandidater blir med i samledokumentet.`;
-    const rad2 = del2().map(o => {
-      const p = r.poeng[pkey(o)], kl = typeof p !== "number" ? "" : p >= num(o.maks) ? "g" : p > 0 ? "y" : "rd";
-      return `<tr class="del2" data-oppg="${esc(pkey(o))}">
-        <td><b>${esc(o.nr)}</b><br><span class="note">del 2</span></td>
-        <td class="fas">${window.Matte ? window.Matte.uttrykk(o.fasit) : esc(o.fasit)}</td>
-        <td class="elevsvar ${kl}">${typeof p === "number" ? "" : "<span class=\"note\">føres inn her</span>"}</td>
-        <td class="n"><input type="text" inputmode="decimal" data-poeng="${esc(pkey(o))}" value="${typeof p === "number" ? esc(fmt(p)) : ""}" aria-label="Poeng oppgave ${esc(o.nr)} del 2"></td>
-        <td class="n">${fmt(num(o.maks))}</td><td class="note"></td></tr>`;
-    }).join("");
+    visSider();
     $("retteTabell").innerHTML = `<tr><th>Oppg.</th><th>Fasit</th><th>Elevens svar</th><th class="n">Poeng</th><th class="n">Maks</th><th>Merknad</th></tr>`
-      + d1.map(o => {
-        const p = r.poeng[o.nr], us = r.usikker[o.nr];
+      + state.test.oppgaver.slice().sort(cmpOppg).map(o => {
+        const p = poengFor(r, o), us = felt(r.usikker, o), svar = felt(r.svar, o), lest = erLest(r, o.del);
         const kl = typeof p !== "number" ? "" : p >= num(o.maks) ? "g" : p > 0 ? "y" : "rd";
-        return `<tr class="${us ? "usikker" : ""}" data-oppg="${esc(o.nr)}">
-          <td><b>${esc(o.nr)}</b>${o.ingenUtregning ? '<br><span class="note">bare svar</span>' : ""}</td>
+        const utr = felt(r.utregning, o), merk = felt(r.merknad, o);
+        return `<tr class="${us ? "usikker" : ""}${o.del === 2 ? " del2" : ""}" data-oppg="${esc(pkey(o))}">
+          <td><b>${esc(o.nr)}</b><br><span class="note">del ${o.del}${o.ingenUtregning ? ", bare svar" : ""}</span></td>
           <td class="fas">${window.Matte ? window.Matte.uttrykk(o.fasit) : esc(o.fasit)}</td>
-          <td class="elevsvar ${kl}">${window.Matte ? window.Matte.uttrykk(r.svar[o.nr] || "–") : esc(r.svar[o.nr] || "–")}</td>
-          <td class="n"><input type="text" inputmode="decimal" data-poeng="${esc(o.nr)}" value="${typeof p === "number" ? esc(fmt(p)) : ""}" aria-label="Poeng oppgave ${esc(o.nr)}"></td>
+          <td class="elevsvar ${kl}">${lest ? (window.Matte ? window.Matte.uttrykk(svar || "–") : esc(svar || "–")) : '<span class="note">føres inn her</span>'}</td>
+          <td class="n"><input type="text" inputmode="decimal" data-poeng="${esc(pkey(o))}" value="${typeof p === "number" ? esc(fmt(p)) : ""}" aria-label="Poeng oppgave ${esc(o.nr)} del ${o.del}"></td>
           <td class="n">${fmt(num(o.maks))}</td>
-          <td class="note">${us ? "<b>Usikker.</b> " : ""}${esc(r.merknad[o.nr] || "")}${!o.ingenUtregning && r.utregning[o.nr] ? ` <i>(${esc(r.utregning[o.nr])} utregning)</i>` : ""}</td></tr>`;
-      }).join("") + rad2;
+          <td class="note">${us ? "<b>Usikker.</b> " : ""}${esc(merk || "")}${!o.ingenUtregning && utr ? ` <i>(${esc(utr)} utregning)</i>` : ""}</td></tr>`;
+      }).join("");
   }
 
   function summer(r) {
@@ -1222,6 +1262,35 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     lastNedOppsum(kand.length ? kand : [retteKand], `Vurderinger_${slug(state.test.navn)}.html`);
   };
 
+  let sideUrler = [];
+  async function visSider() {
+    sideUrler.forEach(u => URL.revokeObjectURL(u)); sideUrler = [];
+    const boks = $("retteSider");
+    boks.innerHTML = "";
+    const deler = [];
+    for (const del of [1, 2]) {
+      const b2 = await hentLagredeSider(retteKlasse, retteKand, del);
+      if (b2 && b2.length) deler.push({ del, bilder: b2 });
+    }
+    $("retteSiderBoks").hidden = !deler.length;
+    if (!deler.length) return;
+    boks.innerHTML = deler.map(d => `<div class="sidedel"><span class="note">Del ${d.del}</span><div class="miniark">`
+      + d.bilder.map((b3, i) => { const u = URL.createObjectURL(b3); sideUrler.push(u); return `<img src="${u}" alt="Del ${d.del}, side ${i + 1}" data-stor="${u}" loading="lazy">`; }).join("")
+      + "</div></div>").join("");
+  }
+  $("retteSider").addEventListener("click", e => {
+    const u = e.target.dataset && e.target.dataset.stor; if (!u) return;
+    $("storBilde").src = u; $("storOverlegg").hidden = false;
+  });
+  $("storOverlegg").onclick = () => { $("storOverlegg").hidden = true; $("storBilde").removeAttribute("src"); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("storOverlegg").hidden) $("storOverlegg").click(); });
+  $("slettSider").onclick = async e => {
+    if (e.target.dataset.bekreft !== "1") { e.target.dataset.bekreft = "1"; e.target.textContent = "Slett alle sidene for klassen?"; return; }
+    e.target.dataset.bekreft = ""; e.target.textContent = "Slett lagrede sider";
+    await slettSiderFor(retteKlasse); await visSider();
+    msg("msgRette", "Slettet de lagrede sidene for klassen.", "ok");
+  };
+
   $("retteKlasse").onchange = e => { retteKlasse = e.target.value; retteKand = 1; renderRetting(); };
   $("retteKand").addEventListener("click", e => {
     const b2 = e.target.closest("[data-kand]"); if (!b2) return;
@@ -1231,9 +1300,10 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
   $("retteTabell").addEventListener("input", e => {
     const nokkel = e.target.dataset.poeng; if (!nokkel) return;
     const r = rettingFor(retteKlasse, retteKand);
-    const o = nokkel.indexOf("|") > 0 ? state.test.oppgaver.find(x => pkey(x) === nokkel) : del1().find(x => x.nr === nokkel);
+    const o = state.test.oppgaver.find(x => pkey(x) === nokkel) || del1().find(x => x.nr === nokkel);
     const v = e.target.value.trim();
-    if (v === "") delete r.poeng[nokkel]; else r.poeng[nokkel] = Math.max(0, Math.min(num(o ? o.maks : 0), num(v)));
+    if (!o) return;
+    if (v === "") { delete r.poeng[pkey(o)]; delete r.poeng[o.nr]; } else settFelt(r.poeng, o, Math.max(0, Math.min(num(o.maks), num(v))));
     r.godkjent = false; persist(); oppdaterSum();
   });
   $("retteSok").oninput = () => renderRetting();
@@ -1274,14 +1344,16 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
   }
 
   // Leser én kandidats sider og fyller inn forslag. Returnerer antall flagg.
-  async function lesKandidat(kand, bilder, maxImg, melding) {
-    const d1 = del1(), r = rettingFor(retteKlasse, kand);
-    r.poeng = {}; r.svar = {}; r.merknad = {}; r.usikker = {}; r.utregning = {}; r.godkjent = false; r.lestKandidat = "";
-    const liste = d1.map(o => ({ nr: o.nr, maks: num(o.maks), fasit: o.fasit, oppgave: o.tekst, kunSvar: !!o.ingenUtregning }));
+  async function lesKandidat(kand, bilder, maxImg, melding, delNr) {
+    delNr = delNr === 2 ? 2 : 1;
+    const d1 = state.test.oppgaver.filter(o => o.del === delNr), r = rettingFor(retteKlasse, kand);
+    for (const o of d1) { delete r.poeng[pkey(o)]; delete r.poeng[o.nr]; delete r.svar[pkey(o)]; delete r.svar[o.nr]; delete r.merknad[pkey(o)]; delete r.merknad[o.nr]; delete r.usikker[pkey(o)]; delete r.usikker[o.nr]; delete r.utregning[pkey(o)]; delete r.utregning[o.nr]; }
+    r.godkjent = false; if (delNr === 1) r.lestKandidat = "";
+    const liste = d1.map(o => ({ nr: o.nr, maks: num(o.maks), fasit: o.fasit, oppgave: o.tekst, kunSvar: delNr === 2 ? false : !!o.ingenUtregning }));
     for (let i = 0; i < bilder.length; i += maxImg) {
       const del = bilder.slice(i, i + maxImg);
       melding(`side ${i + 1}${del.length > 1 ? "–" + (i + del.length) : ""} av ${bilder.length}`);
-      const svar = await medTidsgrense(signal => sample.json(`Du retter del 1 av en terminprøve i matematikk for norsk ungdomsskole. Bildene er én elevs håndskrevne besvarelse.
+      const svar = await medTidsgrense(signal => sample.json(`Du retter del ${delNr} av en terminprøve i matematikk for norsk ungdomsskole. Bildene er én elevs håndskrevne besvarelse.${delNr === 2 ? " På del 2 har eleven hatt kalkulator og andre hjelpemidler, og skal vise utregning eller forklaring på alle oppgaver." : ""}
 Finn elevens svar på hver oppgave i listen nedenfor, vurder det, og foreslå poeng. Ta bare med oppgaver du faktisk finner et svar eller en utregning til på disse sidene.
 Svar kun med JSON: {"kandidat":"3","oppgaver":[{"nr":"1a","svar":"-2","poeng":1,"utregning":"god","sikker":true,"merknad":""}]}
 Regler:
@@ -1297,17 +1369,17 @@ ${JSON.stringify(liste, null, 1)}`, { signal, cache: false, modelTier: "complex"
       if (svar && svar.kandidat && !r.lestKandidat) r.lestKandidat = String(svar.kandidat).trim().slice(0, 12);
       for (const x of (svar && Array.isArray(svar.oppgaver) ? svar.oppgaver : [])) {
         const o = d1.find(y => y.nr.trim().toLowerCase() === String(x && x.nr || "").trim().toLowerCase());
-        if (!o || r.svar[o.nr]) continue;
-        r.svar[o.nr] = String(x.svar == null ? "" : x.svar).slice(0, 120);
-        if (typeof x.poeng === "number" || (x.poeng && !isNaN(num(x.poeng)))) r.poeng[o.nr] = Math.max(0, Math.min(num(o.maks), Math.round(num(x.poeng) * 2) / 2));
-        r.merknad[o.nr] = String(x.merknad == null ? "" : x.merknad).slice(0, 120);
-        r.utregning[o.nr] = ["ingen", "litt", "god", "trengs ikke"].includes(x.utregning) ? x.utregning : "";
-        r.usikker[o.nr] = x.sikker === false;
+        if (!o || felt(r.svar, o)) continue;
+        settFelt(r.svar, o, String(x.svar == null ? "" : x.svar).slice(0, 120));
+        if (typeof x.poeng === "number" || (x.poeng && !isNaN(num(x.poeng)))) settFelt(r.poeng, o, Math.max(0, Math.min(num(o.maks), Math.round(num(x.poeng) * 2) / 2)));
+        settFelt(r.merknad, o, String(x.merknad == null ? "" : x.merknad).slice(0, 120));
+        settFelt(r.utregning, o, ["ingen", "litt", "god", "trengs ikke"].includes(x.utregning) ? x.utregning : "");
+        settFelt(r.usikker, o, x.sikker === false);
       }
     }
-    for (const o of d1) if (!(o.nr in r.svar)) { r.svar[o.nr] = ""; r.usikker[o.nr] = true; r.merknad[o.nr] = "Fant ikke svar på denne oppgaven."; }
-    r.lest = true;
-    return d1.filter(o => r.usikker[o.nr]).length;
+    for (const o of d1) if (felt(r.svar, o) === undefined) { settFelt(r.svar, o, ""); settFelt(r.usikker, o, true); settFelt(r.merknad, o, "Fant ikke svar på denne oppgaven."); }
+    if (delNr === 2) r.lest2 = true; else r.lest1 = true;
+    return d1.filter(o => felt(r.usikker, o)).length;
   }
 
   function antallKandidater() {
@@ -1326,10 +1398,11 @@ ${JSON.stringify(liste, null, 1)}`, { signal, cache: false, modelTier: "complex"
       const sider = (await sidekilde(filer)).slice(0, 12);
       if (!sider.length) { msg("msgRette", "Fant ingen sider i filen.", "err"); return; }
       const bilder = await hentBilder(sider);
-      const kand = retteKand;
-      const us = await lesKandidat(kand, bilder, maxImg, t => msg("msgRette", `Leser besvarelsen … ${t}. Dette tar litt tid.`));
+      const kand = retteKand, delNr = retteDel;
+      const us = await lesKandidat(kand, bilder, maxImg, t => msg("msgRette", `Leser del ${delNr} … ${t}. Dette tar litt tid.`), delNr);
+      await lagreSider(retteKlasse, kand, delNr, bilder);
       renderRetting(); persist();
-      msg("msgRette", `Leste besvarelsen til kandidat ${kand}.${us ? ` ${us} oppgaver er markert som usikre.` : ""} Gå gjennom forslagene og godkjenn.`, us ? "" : "ok");
+      msg("msgRette", `Leste del ${delNr} for kandidat ${kand}.${us ? ` ${us} oppgaver er markert som usikre.` : ""} Gå gjennom forslagene og godkjenn.`, us ? "" : "ok");
     } catch (x) {
       renderRetting();
       msg("msgRette", x && x.code ? aiErr(x.code, x.message) : "Kunne ikke lese besvarelsen. Prøv et tydeligere bilde.", "err");
@@ -1340,7 +1413,12 @@ ${JSON.stringify(liste, null, 1)}`, { signal, cache: false, modelTier: "complex"
      Først et lokalt søk etter tomme sider, så et billig gjennomsyn som finner
      forsidene og leser navnene. Oppdelingen følger forsidene, ikke et fast
      sidetall, så den går ikke i utakt om en elev har en side mer eller mindre. */
-  let bunke = null, bunkeMaks = 5, blanke = [], andeler = [], grupper = null;
+  let bunke = null, bunkeMaks = 5, blanke = [], andeler = [], grupper = null, bunkeDel = 1, retteDel = 1;
+  function settDelValg(id, verdi) {
+    document.querySelectorAll(`#${id} button`).forEach(b2 => b2.setAttribute("aria-pressed", String(Number(b2.dataset.v) === verdi)));
+  }
+  $("retteDel").onclick = e => { const b2 = e.target.closest("button"); if (!b2) return; retteDel = Number(b2.dataset.v); settDelValg("retteDel", retteDel); };
+  $("bunkeDel").onclick = e => { const b2 = e.target.closest("button"); if (!b2) return; bunkeDel = Number(b2.dataset.v); settDelValg("bunkeDel", bunkeDel); renderBunke(); };
 
   function nullstillBunke() { bunke = null; blanke = []; andeler = []; grupper = null; }
   // Hvor mye blekk en tom side har, varierer med skanneren. Derfor sammenlignes
@@ -1398,7 +1476,7 @@ ${JSON.stringify(liste, null, 1)}`, { signal, cache: false, modelTier: "complex"
         <td class="note">${g.sider.length ? `side ${g.sider[0] + 1}–${g.sider[g.sider.length - 1] + 1}` : "ingen oppgavesider"}${g.forside != null ? `, forside ${g.forside + 1}` : ""}</td>
         <td class="n"><input type="checkbox" data-gmed="${k}" ${g.med ? "checked" : ""} aria-label="Ta med"></td></tr>`).join("");
     const kall = med.reduce((a, g) => a + Math.ceil(g.sider.length / bunkeMaks), 0);
-    $("bunkeStart").textContent = `Rett ${med.length} ${med.length === 1 ? "elev" : "elever"}`;
+    $("bunkeStart").textContent = `Rett del ${bunkeDel} for ${med.length} ${med.length === 1 ? "elev" : "elever"}`;
     $("bunkeStart").disabled = !med.length;
     $("bunkeOppsett").textContent = `${med.length} elever, ${kall} kall i alt. Tomme sider og forsider sendes ikke.`;
   }
@@ -1496,7 +1574,7 @@ Regler:
     if (!med.length) return;
     const hopp = $("bunkeHopp").checked;
     const data = state.retting[retteKlasse] || {};
-    const kø = med.filter(g => !(hopp && data[g.kand] && data[g.kand].lest));
+    const kø = med.filter(g => !(hopp && data[g.kand] && (bunkeDel === 2 ? data[g.kand].lest2 : data[g.kand].lest1)));
     if (!kø.length) { msg("msgBunke", "Alle de valgte kandidatene er alt lest. Fjern avkrysningen for å lese dem om igjen.", ""); return; }
     retteCtl = new AbortController();
     $("bunkeStop").hidden = false; $("bunkeStart").disabled = true;
@@ -1506,7 +1584,8 @@ Regler:
       await kjorIPuljer(kø, 3, async g => {
         try {
           const bilder = await hentBilder(g.sider.map(i => bunke[i]));
-          const us = await lesKandidat(g.kand, bilder, bunkeMaks, () => { });
+          const us = await lesKandidat(g.kand, bilder, bunkeMaks, () => { }, bunkeDel);
+          await lagreSider(retteKlasse, g.kand, bunkeDel, bilder);
           const r = rettingFor(retteKlasse, g.kand);
           if (g.navn) r.navn = g.navn;
           if (us) flagg++;
@@ -1532,8 +1611,127 @@ Regler:
   };
   $("bunkeStop").onclick = () => retteCtl && retteCtl.abort();
 
+  /* ----- lese poeng tilbake fra et utfylt retteskjema ----- */
+  function regnearkCeller(xml, delte) {
+    const doc = new DOMParser().parseFromString(xml, "application/xml"), ut = new Map();
+    for (const c of doc.getElementsByTagName("c")) {
+      const ref = c.getAttribute("r"); if (!ref) continue;
+      const v = c.getElementsByTagName("v")[0], f = c.getElementsByTagName("f")[0], t = c.getAttribute("t");
+      const vTekst = v ? v.textContent : "";          // en formel uten regnet verdi har ofte en tom <v>
+      let verdi;
+      if (t === "inlineStr") { const it = c.getElementsByTagName("t")[0]; verdi = it ? it.textContent : ""; }
+      else if (vTekst !== "") verdi = t === "s" ? (delte[Number(vTekst)] || "") : vTekst;
+      else if (f) verdi = { formel: f.textContent || "" };
+      if (verdi !== undefined) ut.set(ref, verdi);
+    }
+    return ut;
+  }
+  const kolBokstav = n => { let s2 = ""; while (n > 0) { const m = (n - 1) % 26; s2 = String.fromCharCode(65 + m) + s2; n = (n - m - 1) / 26; } return s2; };
+
+  $("lesArk").onchange = async e => {
+    const fil = e.target.files[0]; e.target.value = ""; if (!fil) return;
+    try {
+      msg("msgArk", "Leser regnearket …");
+      const filer = await pakkUt(await fil.arrayBuffer(), /^xl\//);
+      const td = new TextDecoder();
+      const wb = filer.get("xl/workbook.xml"), rels = filer.get("xl/_rels/workbook.xml.rels");
+      if (!wb || !rels) throw new Error("ikke xlsx");
+      const wbDoc = new DOMParser().parseFromString(td.decode(wb), "application/xml");
+      const relDoc = new DOMParser().parseFromString(td.decode(rels), "application/xml");
+      const mål = new Map();
+      for (const r of relDoc.getElementsByTagName("Relationship")) {
+        const t = String(r.getAttribute("Target") || "");            // kan være både xl/... og /xl/...
+        mål.set(r.getAttribute("Id"), t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, ""));
+      }
+      const ark = new Map();
+      for (const sh of wbDoc.getElementsByTagName("sheet")) {
+        const id = sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || sh.getAttribute("r:id");
+        const sti = mål.get(id);
+        if (sti && filer.get(sti)) ark.set(sh.getAttribute("name"), td.decode(filer.get(sti)));
+      }
+      const delteXml = filer.get("xl/sharedStrings.xml");
+      const delte = delteXml ? [...new DOMParser().parseFromString(td.decode(delteXml), "application/xml").getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent).join("")) : [];
+      if (!ark.has("Oppsett")) throw new Error("mangler Oppsett");
+
+      const oppsett = regnearkCeller(ark.get("Oppsett"), delte);
+      const kolonner = [];                                   // kolonne i arket -> oppgave
+      for (let c = 3; c <= 400; c++) {
+        const nr = oppsett.get(kolBokstav(c) + "1"), del = oppsett.get(kolBokstav(c) + "2");
+        if (nr === undefined || typeof nr === "object") break;
+        const d = Number(del) === 2 ? 2 : 1;
+        const o = state.test.oppgaver.find(x => x.del === d && x.nr.trim().toLowerCase() === String(nr).trim().toLowerCase());
+        kolonner.push({ c, o });
+      }
+      if (!kolonner.filter(k => k.o).length) throw new Error("fant ingen oppgaver som passer");
+
+      const klasse = state.klasser.find(k => k.id === retteKlasse);
+      const arkNavn = [...ark.keys()].find(n => klasse && n.trim().toLowerCase() === klasse.navn.trim().toLowerCase()) || [...ark.keys()].find(n => !["Oppsett", "Statistikk", "Egenvurdering"].includes(n) && !n.startsWith("Elevark"));
+      if (!arkNavn) throw new Error("fant ikke klassearket");
+      const celler = regnearkCeller(ark.get(arkNavn), delte);
+
+      let elever = 0, satt = 0, navn = 0;
+      for (let rad = 5; rad < 5 + 200; rad++) {
+        const kand = celler.get("A" + rad), elevnavn = celler.get("B" + rad);
+        if (kand === undefined || typeof kand === "object") break;
+        if (elevnavn === undefined || typeof elevnavn === "object" || !String(elevnavn).trim()) continue;
+        const k = Math.round(num(kand)); if (!(k >= 1 && k <= 200)) continue;
+        const r = rettingFor(retteKlasse, k);
+        r.navn = String(elevnavn).slice(0, 60); navn++;
+        for (const { c, o } of kolonner) {
+          if (!o) continue;
+          const v = celler.get(kolBokstav(c) + rad);
+          if (v === undefined) continue;
+          const p = typeof v === "object" ? num(o.maks) : num(v);       // urørt celle betyr full pott
+          settFelt(r.poeng, o, Math.max(0, Math.min(num(o.maks), p))); satt++;
+        }
+        elever++;
+      }
+      renderRetting(); persist();
+      msg("msgArk", elever ? `Leste ${elever} elever fra arket «${arkNavn}», ${navn} med navn og ${satt} poeng i alt. Kontroller en kandidat eller to, og husk at celler du aldri har rørt leses som full pott.`
+        : `Fant ingen elevrader med navn i arket «${arkNavn}». Bare rader der navnefeltet er fylt ut, leses inn.`, elever ? "ok" : "err");
+    } catch (x) {
+      msg("msgArk", `Kunne ikke lese regnearket: ${(x && x.message) || x}. Det må være et retteskjema laget her, i xlsx-format, med arket Oppsett i behold.`, "err");
+    }
+  };
+
+  /* ----- slå sammen de stegene man er ferdig med ----- */
+  const FOLD = "retteskjema.foldet";
+  function lesFoldet() { try { return new Set(JSON.parse(localStorage.getItem(FOLD)) || []); } catch (e) { return new Set(); } }
+  function settSammendrag() {
+    const T = state.test, ks = state.klasser.filter(k => k.navn.trim());
+    const tekst = {
+      1: T.navn || "Uten navn",
+      2: `${T.tema.length} tema`,
+      3: `${T.oppgaver.length} oppgaver, ${fmt(T.oppgaver.reduce((a, o) => a + num(o.maks), 0))} poeng`,
+      4: ks.length ? ks.map(k => `${k.navn} (${k.antall})`).join(", ") : "ingen klasser",
+      5: "elevfil",
+      6: (() => { const d = state.retting[retteKlasse] || {}; const g = Object.values(d).filter(x => x.godkjent).length; return g ? `${g} kandidater godkjent` : "ingen rettet ennå"; })(),
+    };
+    document.querySelectorAll("[data-fold]").forEach(b2 => {
+      const el = b2.parentNode.querySelector(".foldsum");
+      if (el) el.textContent = tekst[b2.dataset.fold] || "";
+    });
+  }
+  function settFolding() {
+    const f = lesFoldet();
+    document.querySelectorAll("[data-fold]").forEach(b2 => {
+      const kort = b2.closest(".card"), lukket = f.has(b2.dataset.fold);
+      kort.classList.toggle("lukket", lukket);
+      b2.setAttribute("aria-expanded", String(!lukket));
+    });
+    settSammendrag();
+  }
+  document.addEventListener("click", e => {
+    const b2 = e.target.closest("[data-fold]"); if (!b2) return;
+    const f = lesFoldet();
+    if (f.has(b2.dataset.fold)) f.delete(b2.dataset.fold); else f.add(b2.dataset.fold);
+    try { localStorage.setItem(FOLD, JSON.stringify([...f])); } catch (err) { }
+    settFolding();
+  });
+
   /* ---------- start ---------- */
   renderAll();
+  settFolding();
   use("downloads").then(d => { downloads = d; });
   settTjenesteFelt();
   $("tjenesteKnapp").onclick = koble;
