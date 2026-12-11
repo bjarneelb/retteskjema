@@ -343,8 +343,8 @@
       const r = state.retting[k.id] || {}, rettet = {};
       for (const kand of Object.keys(r)) {
         if (!r[kand] || !r[kand].godkjent) continue;
-        const poeng = {};                       // rettingen gjelder del 1, så nøkkelen merkes med det
-        for (const nr of Object.keys(r[kand].poeng || {})) poeng["1|" + nr] = r[kand].poeng[nr];
+        const poeng = {};                       // nøkkelen må ha med delen: del 2 kan begynne på 1a igjen
+        for (const o of state.test.oppgaver) { const p = poengFor(r[kand], o); if (typeof p === "number") poeng[pkey(o)] = p; }
         rettet[kand] = { navn: r[kand].navn, poeng };
       }
       return { navn: k.navn.trim(), antall: Math.round(num(k.antall)), rettet };
@@ -539,9 +539,9 @@
     await loadScript(base + "pdf.worker.min.js"); await loadScript(base + "pdf.min.js");
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
   }
-  async function tegnSide(doc, p) {                      // ett sidebilde, tegnet når det trengs
+  async function tegnSide(doc, p, bredde) {              // ett sidebilde, tegnet når det trengs
     const side = await doc.getPage(p);
-    const vp0 = side.getViewport({ scale: 1 }), vp = side.getViewport({ scale: Math.min(2, 1300 / vp0.width) });
+    const vp0 = side.getViewport({ scale: 1 }), vp = side.getViewport({ scale: Math.min(2, (bredde || 1300) / vp0.width) });
     const cv = document.createElement("canvas");
     cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
     await side.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
@@ -549,6 +549,61 @@
     cv.width = cv.height = 0;
     side.cleanup && side.cleanup();
     return blob;
+  }
+  // Én side, enten fra PDF eller en opplastet bildefil, i ønsket bredde.
+  async function tegnBilde(side, bredde) {
+    if (!side.fil) return tegnSide(side.doc, side.p, bredde);
+    if (!bredde || bredde >= 1300) return side.fil;
+    const bit = await createImageBitmap(side.fil);
+    const skala = Math.min(1, bredde / bit.width);
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(bit.width * skala); cv.height = Math.round(bit.height * skala);
+    cv.getContext("2d").drawImage(bit, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85));
+    cv.width = cv.height = 0; bit.close && bit.close();
+    return blob;
+  }
+  // Hvor mye blekk er det på siden? Brukes til å finne tomme sider lokalt, uten modellen.
+  async function blekkandel(side) {
+    try {
+      const bit = await createImageBitmap(await tegnBilde(side, 200));
+      const cv = document.createElement("canvas");
+      cv.width = bit.width; cv.height = bit.height;
+      cv.getContext("2d").drawImage(bit, 0, 0);
+      const m = Math.round(Math.min(cv.width, cv.height) * 0.05);   // hopp over skannekanten
+      const d = cv.getContext("2d").getImageData(m, m, Math.max(1, cv.width - 2 * m), Math.max(1, cv.height - 2 * m)).data;
+      let moerk = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 200 && d[i + 1] < 200 && d[i + 2] < 200) moerk++;
+      cv.width = cv.height = 0; bit.close && bit.close();
+      return moerk / (d.length / 4);
+    } catch (e) { return 1; }                                        // i tvil: regn siden som brukt
+  }
+  // Kjør flere kall samtidig, men ikke flere enn n.
+  async function kjorIPuljer(liste, n, fn) {
+    let i = 0;
+    const arbeidere = Array.from({ length: Math.min(n, liste.length) }, async () => {
+      for (; ;) {
+        const k = i++;
+        if (k >= liste.length) return;
+        await fn(liste[k], k);
+      }
+    });
+    await Promise.all(arbeidere);
+  }
+  // Ett kall med tidsgrense og ett nytt forsøk, så ett tregt kall ikke stopper alt.
+  async function medTidsgrense(lagKall, ms, ytre) {
+    for (let forsok = 0; forsok < 2; forsok++) {
+      const ctl = new AbortController();
+      const stopp = () => ctl.abort();
+      if (ytre) { if (ytre.aborted) throw { code: "cancelled", message: "avbrutt" }; ytre.addEventListener("abort", stopp); }
+      const klokke = setTimeout(stopp, ms);
+      try { return await lagKall(ctl.signal); }
+      catch (x) {
+        if (ytre && ytre.aborted) throw { code: "cancelled", message: "avbrutt" };
+        if (forsok || !(x && (x.code === "cancelled" || x.code === "upstream_error"))) throw x;
+      }
+      finally { clearTimeout(klokke); if (ytre) ytre.removeEventListener("abort", stopp); }
+    }
   }
   async function readPdf(file, wantImages, onPage) {
     await lastPdfJs();
@@ -1019,6 +1074,12 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     return k[kand] || (k[kand] = { navn: "", poeng: {}, svar: {}, merknad: {}, usikker: {}, utregning: {}, godkjent: false, lest: false });
   }
   function del1() { return state.test.oppgaver.filter(o => o.del === 1); }
+  function del2() { return state.test.oppgaver.filter(o => o.del === 2); }
+  function poengFor(r, o) {                      // del 1 ble lagret på nummer alene, del 2 med del foran
+    const a = r.poeng[pkey(o)], b = o.del === 1 ? r.poeng[o.nr] : undefined;
+    return typeof a === "number" ? a : typeof b === "number" ? b : undefined;
+  }
+  const pkey = o => o.del + "|" + o.nr;
   function renderRetting() {
     const ks = state.klasser.filter(k => k.navn.trim());
     const d1 = del1();
@@ -1039,11 +1100,20 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     const data = state.retting[retteKlasse] || {};
     const ferdig = Object.values(data).filter(x => x.godkjent).length;
     $("retteTall").innerHTML = `<b>${ferdig}</b> av <b>${antall}</b> kandidater er ferdig rettet på del 1. Oppgavene i del 2 retter du i Excel som før.`;
+    const sok = ($("retteSok").value || "").trim().toLowerCase();
+    let treff = 0;
     $("retteKand").innerHTML = Array.from({ length: antall }, (_, i) => {
       const n = i + 1, r = data[n];
       const st = r && r.godkjent ? "godkjent" : r && r.lest ? "utkast" : "";
-      return `<button type="button" data-kand="${n}" class="kand ${st}" aria-current="${n === retteKand}">${n}</button>`;
-    }).join("");
+      const navn = (r && r.navn) || "";
+      const passer = !sok || String(n) === sok || navn.toLowerCase().includes(sok);
+      if (sok && !passer) return "";
+      if (sok) treff++;
+      return `<button type="button" data-kand="${n}" class="kand ${st}${sok ? " treff" : ""}" aria-current="${n === retteKand}" title="${esc(navn || "Uten navn")}">${n}</button>`;
+    }).join("") || `<span class="note">Ingen kandidat heter noe som ligner på «${esc(sok)}».</span>`;
+    const medNavn = Object.values(data).filter(x => x.navn).length;
+    if (sok) $("retteTall").innerHTML += ` <b>${treff}</b> passer søket.`;
+    else if (medNavn) $("retteTall").innerHTML += ` <b>${medNavn}</b> har navn. Hold pekeren over et nummer for å se navnet.`;
 
     const r = rettingFor(retteKlasse, retteKand);
     $("retteNavn").value = r.navn || "";
@@ -1055,11 +1125,19 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
       $("retteTabell").innerHTML = `<tr><td class="empty">Last opp del 1 for kandidat ${retteKand}. Du kan laste opp en PDF eller bilder av sidene.</td></tr>`;
       return;
     }
-    const sum = d1.reduce((a2, o) => a2 + (typeof r.poeng[o.nr] === "number" ? r.poeng[o.nr] : 0), 0);
-    const maks = d1.reduce((a2, o) => a2 + num(o.maks), 0);
     const feilKand = r.lestKandidat && String(retteKand) !== r.lestKandidat.replace(/^0+/, "");
     $("retteSum").innerHTML = (feilKand ? `<span class="flagg">Arket sier kandidat ${esc(r.lestKandidat)}.</span> · ` : "")
-      + `<b>${fmt(sum)}</b> av <b>${fmt(maks)}</b> poeng på del 1` + (d1.some(o => r.usikker[o.nr]) ? ` · <span class="flagg">${d1.filter(o => r.usikker[o.nr]).length} oppgaver er modellen usikker på</span>` : "");
+      + sumTekst(r) + (d1.some(o => r.usikker[o.nr]) ? ` · <span class="flagg">${d1.filter(o => r.usikker[o.nr]).length} oppgaver er modellen usikker på</span>` : "");
+    $("oppsumTall").textContent = `${Object.values(state.retting[retteKlasse] || {}).filter(x => x.godkjent).length} godkjente kandidater blir med i samledokumentet.`;
+    const rad2 = del2().map(o => {
+      const p = r.poeng[pkey(o)], kl = typeof p !== "number" ? "" : p >= num(o.maks) ? "g" : p > 0 ? "y" : "rd";
+      return `<tr class="del2" data-oppg="${esc(pkey(o))}">
+        <td><b>${esc(o.nr)}</b><br><span class="note">del 2</span></td>
+        <td class="fas">${window.Matte ? window.Matte.uttrykk(o.fasit) : esc(o.fasit)}</td>
+        <td class="elevsvar ${kl}">${typeof p === "number" ? "" : "<span class=\"note\">føres inn her</span>"}</td>
+        <td class="n"><input type="text" inputmode="decimal" data-poeng="${esc(pkey(o))}" value="${typeof p === "number" ? esc(fmt(p)) : ""}" aria-label="Poeng oppgave ${esc(o.nr)} del 2"></td>
+        <td class="n">${fmt(num(o.maks))}</td><td class="note"></td></tr>`;
+    }).join("");
     $("retteTabell").innerHTML = `<tr><th>Oppg.</th><th>Fasit</th><th>Elevens svar</th><th class="n">Poeng</th><th class="n">Maks</th><th>Merknad</th></tr>`
       + d1.map(o => {
         const p = r.poeng[o.nr], us = r.usikker[o.nr];
@@ -1071,8 +1149,78 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
           <td class="n"><input type="text" inputmode="decimal" data-poeng="${esc(o.nr)}" value="${typeof p === "number" ? esc(fmt(p)) : ""}" aria-label="Poeng oppgave ${esc(o.nr)}"></td>
           <td class="n">${fmt(num(o.maks))}</td>
           <td class="note">${us ? "<b>Usikker.</b> " : ""}${esc(r.merknad[o.nr] || "")}${!o.ingenUtregning && r.utregning[o.nr] ? ` <i>(${esc(r.utregning[o.nr])} utregning)</i>` : ""}</td></tr>`;
-      }).join("");
+      }).join("") + rad2;
   }
+
+  function summer(r) {
+    const os = state.test.oppgaver;
+    const del = f => os.filter(f).reduce((a, o) => {
+      const p = poengFor(r, o);
+      a.maks += num(o.maks); a.poeng += typeof p === "number" ? p : 0; a.mangler += typeof p === "number" ? 0 : 1;
+      return a;
+    }, { poeng: 0, maks: 0, mangler: 0 });
+    return {
+      d1: del(o => o.del === 1), d2: del(o => o.del === 2), alt: del(() => true),
+      niva: NIVA.map(n => ({ navn: n, ...del(o => o.niva === n) })),
+      tema: state.test.tema.map(t => ({ navn: t.navn, ...del(o => o.tema.includes(t.id)) })),
+    };
+  }
+  function karakterFor(p) {
+    const g = state.test.grenser.map(num);
+    return p >= g[0] ? 6 : p >= g[1] ? 5 : p >= g[2] ? 4 : p >= g[3] ? 3 : p >= g[4] ? 2 : 1;
+  }
+  const pst = (p, m) => m > 0 ? Math.round(p / m * 100) : 0;
+  function sumTekst(r) {
+    const s2 = summer(r), p = pst(s2.alt.poeng, s2.alt.maks);
+    return `<b>${fmt(s2.alt.poeng)}</b> av <b>${fmt(s2.alt.maks)}</b> poeng, ${p} %, karakter ${karakterFor(p)}`
+      + ` · del 1: ${fmt(s2.d1.poeng)} av ${fmt(s2.d1.maks)} · del 2: ${fmt(s2.d2.poeng)} av ${fmt(s2.d2.maks)}`
+      + (s2.alt.mangler ? ` · <span class="flagg">${s2.alt.mangler} oppgaver er ikke rettet</span>` : "");
+  }
+  function oppdaterSum() { try { $("retteSum").innerHTML = sumTekst(rettingFor(retteKlasse, retteKand)); } catch (e) { } }
+
+  function oppsumFor(kand) {
+    const r = rettingFor(retteKlasse, kand), s2 = summer(r), p = pst(s2.alt.poeng, s2.alt.maks);
+    const rad = x => `<tr><td>${esc(x.navn)}</td><td class="n">${fmt(x.poeng)}</td><td class="n">${fmt(x.maks)}</td><td class="n">${x.maks ? pst(x.poeng, x.maks) + " %" : "–"}</td></tr>`;
+    const tab = (tittel, rader) => `<h3>${tittel}</h3><table><tr><th>Område</th><th class="n">Poeng</th><th class="n">Maks</th><th class="n">Prosent</th></tr>${rader.map(rad).join("")}</table>`;
+    return `<section class="elev">
+      <h2>${esc(state.test.navn || "Terminprøve")}</h2>
+      <p class="hode">Kandidat ${kand}${r.navn ? " · " + esc(r.navn) : ""} · ${new Date().toLocaleDateString("nb-NO")}</p>
+      <p class="stor">${fmt(s2.alt.poeng)} av ${fmt(s2.alt.maks)} poeng · ${p} % · karakter <b>${karakterFor(p)}</b></p>
+      ${s2.alt.mangler ? `<p class="merk">${s2.alt.mangler} oppgaver er ikke rettet, så totalen er ikke endelig.</p>` : ""}
+      ${tab("Poeng", [{ navn: "Del 1", ...s2.d1 }, { navn: "Del 2", ...s2.d2 }, { navn: "Totalt", ...s2.alt }])}
+      ${tab("Nivå", s2.niva)}
+      ${state.test.tema.length ? tab("Tema", s2.tema) : ""}
+      <h3>Oppgavene</h3><table><tr><th>Oppgave</th><th class="n">Del</th><th class="n">Poeng</th><th class="n">Maks</th><th class="n">Nivå</th><th>Tema</th></tr>
+      ${state.test.oppgaver.slice().sort(cmpOppg).map(o => { const pp = poengFor(r, o); return `<tr><td><b>${esc(o.nr)}</b></td><td class="n">${o.del}</td><td class="n">${typeof pp === "number" ? fmt(pp) : "–"}</td><td class="n">${fmt(num(o.maks))}</td><td class="n">${esc(o.niva)}</td><td>${esc(temaNavnFor(o).join(", "))}</td></tr>`; }).join("")}
+      </table></section>`;
+  }
+  function oppsumDok(kandidater) {
+    return `<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><title>Vurdering – ${esc(state.test.navn || "Terminprøve")}</title><style>
+      body{font:15px/1.5 'Segoe UI',system-ui,sans-serif;color:#1B2A2F;max-width:780px;margin:0 auto;padding:24px 16px}
+      section.elev{page-break-after:always;break-after:page}
+      section.elev:last-child{page-break-after:auto;break-after:auto}
+      h2{font-size:21px;margin:0 0 2px} h3{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#5A6A6F;margin:20px 0 6px}
+      .hode{color:#5A6A6F;margin:0 0 10px} .stor{font-size:19px;font-weight:600;margin:0 0 6px}
+      .merk{background:#FFE99A;color:#8A6500;padding:6px 10px;border-radius:6px;display:inline-block;font-size:14px}
+      table{border-collapse:collapse;width:100%;font-size:14px}
+      th,td{border:1px solid #D3DAD6;padding:5px 9px;text-align:left} th{background:#E9EEEB} .n{text-align:center}
+      @media print{body{padding:0}}
+    </style></head><body>${kandidater.map(oppsumFor).join("")}</body></html>`;
+  }
+  async function lastNedOppsum(kandidater, navn) {
+    if (!kandidater.length) { msg("msgOppsum", "Ingen kandidater å lage oppsummering for.", "err"); return; }
+    try {
+      msg("msgOppsum", "Lager dokumentet …");
+      await saveFile(navn, oppsumDok(kandidater), "text/html");
+      msg("msgOppsum", `Oppsummering for ${kandidater.length} ${kandidater.length === 1 ? "kandidat" : "kandidater"} er lastet ned. Åpne filen og skriv ut, én side per elev.`, "ok");
+    } catch (e) { msg("msgOppsum", dlError(e), "err"); }
+  }
+  $("oppsumEn").onclick = () => lastNedOppsum([retteKand], `Vurdering_kandidat_${retteKand}_${slug(state.test.navn)}.html`);
+  $("oppsumAlle").onclick = () => {
+    const data = state.retting[retteKlasse] || {};
+    const kand = Object.keys(data).filter(k => data[k].godkjent).map(Number).sort((a, b) => a - b);
+    lastNedOppsum(kand.length ? kand : [retteKand], `Vurderinger_${slug(state.test.navn)}.html`);
+  };
 
   $("retteKlasse").onchange = e => { retteKlasse = e.target.value; retteKand = 1; renderRetting(); };
   $("retteKand").addEventListener("click", e => {
@@ -1081,12 +1229,14 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
   });
   $("retteNavn").oninput = e => { rettingFor(retteKlasse, retteKand).navn = e.target.value.slice(0, 60); persist(); };
   $("retteTabell").addEventListener("input", e => {
-    const nr = e.target.dataset.poeng; if (!nr) return;
-    const r = rettingFor(retteKlasse, retteKand), o = del1().find(x => x.nr === nr);
+    const nokkel = e.target.dataset.poeng; if (!nokkel) return;
+    const r = rettingFor(retteKlasse, retteKand);
+    const o = nokkel.indexOf("|") > 0 ? state.test.oppgaver.find(x => pkey(x) === nokkel) : del1().find(x => x.nr === nokkel);
     const v = e.target.value.trim();
-    if (v === "") delete r.poeng[nr]; else r.poeng[nr] = Math.max(0, Math.min(num(o ? o.maks : 0), num(v)));
-    r.godkjent = false; persist();
+    if (v === "") delete r.poeng[nokkel]; else r.poeng[nokkel] = Math.max(0, Math.min(num(o ? o.maks : 0), num(v)));
+    r.godkjent = false; persist(); oppdaterSum();
   });
+  $("retteSok").oninput = () => renderRetting();
   $("retteGodkjenn").onclick = () => {
     const r = rettingFor(retteKlasse, retteKand);
     if (r.godkjent) { r.godkjent = false; renderRetting(); persist(); return; }
@@ -1131,7 +1281,7 @@ ${JSON.stringify(data, null, 1)}`, { signal: genCtl.signal, cache: false, modelT
     for (let i = 0; i < bilder.length; i += maxImg) {
       const del = bilder.slice(i, i + maxImg);
       melding(`side ${i + 1}${del.length > 1 ? "–" + (i + del.length) : ""} av ${bilder.length}`);
-      const svar = await sample.json(`Du retter del 1 av en terminprøve i matematikk for norsk ungdomsskole. Bildene er én elevs håndskrevne besvarelse.
+      const svar = await medTidsgrense(signal => sample.json(`Du retter del 1 av en terminprøve i matematikk for norsk ungdomsskole. Bildene er én elevs håndskrevne besvarelse.
 Finn elevens svar på hver oppgave i listen nedenfor, vurder det, og foreslå poeng. Ta bare med oppgaver du faktisk finner et svar eller en utregning til på disse sidene.
 Svar kun med JSON: {"kandidat":"3","oppgaver":[{"nr":"1a","svar":"-2","poeng":1,"utregning":"god","sikker":true,"merknad":""}]}
 Regler:
@@ -1143,7 +1293,7 @@ Regler:
 - sikker: false når håndskriften er vanskelig å lese, svaret står et uventet sted, det finnes flere svar eller utstrekninger, eller du er i tvil om poengene. Vær ærlig her: læreren går gjennom alt du er usikker på, og et falskt "true" er verre enn et ærlig "false".
 - merknad: høyst 15 ord, bare når det er noe læreren bør vite.
 Oppgavene:
-${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, modelTier: "complex", images: del });
+${JSON.stringify(liste, null, 1)}`, { signal, cache: false, modelTier: "complex", images: del }), 300000, retteCtl && retteCtl.signal);
       if (svar && svar.kandidat && !r.lestKandidat) r.lestKandidat = String(svar.kandidat).trim().slice(0, 12);
       for (const x of (svar && Array.isArray(svar.oppgaver) ? svar.oppgaver : [])) {
         const o = d1.find(y => y.nr.trim().toLowerCase() === String(x && x.nr || "").trim().toLowerCase());
@@ -1186,79 +1336,199 @@ ${JSON.stringify(liste, null, 1)}`, { signal: retteCtl.signal, cache: false, mod
     } finally { $("retteStop").hidden = true; retteCtl = null; }
   };
 
-  /* ----- hele klassen i én bunke ----- */
-  let bunke = null, bunkeMaks = 5;
+  /* ----- hele klassen i én bunke -----
+     Først et lokalt søk etter tomme sider, så et billig gjennomsyn som finner
+     forsidene og leser navnene. Oppdelingen følger forsidene, ikke et fast
+     sidetall, så den går ikke i utakt om en elev har en side mer eller mindre. */
+  let bunke = null, bunkeMaks = 5, blanke = [], andeler = [], grupper = null;
+
+  function nullstillBunke() { bunke = null; blanke = []; andeler = []; grupper = null; }
+  // Hvor mye blekk en tom side har, varierer med skanneren. Derfor sammenlignes
+  // hver side med resten av bunken i stedet for mot et fast tall.
+  function settBlanke() {
+    if (!$("bunkeTomme").checked) { blanke = andeler.map(() => false); return; }
+    const sortert = andeler.slice().sort((a, b) => a - b);
+    const median = sortert.length ? sortert[Math.floor(sortert.length / 2)] : 0;
+    const grense = Math.max(0.0004, median * 0.15);
+    blanke = andeler.map(a => a < grense);
+  }
+  $("bunkeTomme").onchange = () => {
+    if (!bunke) return;
+    settBlanke(); grupper = null; renderBunke();
+    msg("msgBunke", `${blanke.filter(Boolean).length} av ${bunke.length} sider regnes som tomme. Del opp bunken på nytt.`, "");
+  };
+
   $("bunkeFil").onchange = async e => {
     const filer = [...e.target.files]; e.target.value = "";
     if (!filer.length || !sample) return;
-    $("bunkeStart").disabled = true;
+    nullstillBunke(); renderBunke();
     try {
       msg("msgBunke", "Åpner filen …");
       const sider = await sidekilde(filer);
-      if (!sider.length) { msg("msgBunke", "Fant ingen sider i filen.", "err"); bunke = null; return; }
+      if (!sider.length) { msg("msgBunke", "Fant ingen sider i filen.", "err"); return; }
       bunke = sider;
       const lim = await sample.limits().catch(() => null);
       bunkeMaks = lim && lim.images && lim.images.maxCount ? lim.images.maxCount : 5;
-      $("bunkeStart").disabled = false;
-      settBunkeTall();
-    } catch (x) { bunke = null; msg("msgBunke", "Kunne ikke lese filen.", "err"); }
+      andeler = [];
+      for (let i = 0; i < bunke.length; i++) {
+        if (i % 5 === 0) msg("msgBunke", `Ser gjennom sidene … ${i} av ${bunke.length}. Dette gjøres i nettleseren din, uten kostnad.`);
+        andeler.push(await blekkandel(bunke[i]));
+      }
+      settBlanke();
+      msg("msgBunke", `${bunke.length} sider lest inn. ${blanke.filter(Boolean).length} av dem ser tomme ut.`, "ok");
+      renderBunke();
+    } catch (x) { nullstillBunke(); renderBunke(); msg("msgBunke", "Kunne ikke lese filen.", "err"); }
   };
-  function settBunkeTall() {
-    const n = bunke ? bunke.length : 0;
-    const per = Math.max(1, Math.round(num($("bunkeSider").value)) || 1);
-    const fra = Math.max(1, Math.round(num($("bunkeFra").value)) || 1);
-    const iBunken = Math.floor(n / per), plass = Math.max(0, antallKandidater() - fra + 1);
-    const antall = Math.min(iBunken, plass), siste = fra + antall - 1;
-    $("bunkeTall").textContent = !n ? "Last opp bunken først. Alle elevene i én PDF, i rekkefølge etter kandidatnummer. Sidene tegnes først når de leses, så en stor fil åpnes med én gang."
-      : `${n} sider, ${per} per elev, gir ${iBunken} besvarelser. ${antall ? `Leser kandidat ${fra} til ${siste}.` : "Det er ikke plass til flere kandidater i klassen."}`
-      + (iBunken > antall ? ` Klassen har bare ${antallKandidater()} kandidater, så ${iBunken - antall} besvarelser blir ikke lest. Øk antall elever i steg 4, eller kjør resten senere med en annen startkandidat.` : "")
-      + (n % per ? ` Det går ikke opp: ${n % per} ${n % per === 1 ? "side blir" : "sider blir"} til overs. Kontroller sider per elev.` : "")
-      + (antall ? ` Med ${per} ${per === 1 ? "side" : "sider"} per elev blir det ${Math.ceil(per / bunkeMaks)} kall per besvarelse, ${antall * Math.ceil(per / bunkeMaks)} kall i alt.` : "");
-    $("bunkeStart").textContent = antall ? `Les ${antall} ${antall === 1 ? "besvarelse" : "besvarelser"}` : "Les bunken";
-    $("bunkeStart").disabled = !n || !antall;
-  }
-  $("bunkeSider").oninput = settBunkeTall;
-  $("bunkeFra").oninput = settBunkeTall;
 
-  $("bunkeStart").onclick = async () => {
-    if (!bunke || !sample) return;
+  function renderBunke() {
+    const n = bunke ? bunke.length : 0;
+    $("bunkeValg").hidden = !n;
+    $("bunkeGrupper").innerHTML = "";
+    $("bunkeStart").hidden = !grupper;
+    $("bunkeTall").textContent = !n
+      ? "Last opp hele bunken, alle elevene i én PDF. Sidene tegnes først når de brukes, så en stor fil åpnes med én gang."
+      : `${n} sider, ${blanke.filter(Boolean).length} ser tomme ut.` + (grupper ? "" : " Velg hvordan bunken skal deles i elever.");
+    if (!grupper) return;
+    const med = grupper.filter(g => g.med);
+    $("bunkeGrupper").innerHTML = `<tr><th class="n">Kandidat</th><th>Navn</th><th class="n">Sider</th><th>Sidetall</th><th class="n">Ta med</th></tr>`
+      + grupper.map((g, k) => `<tr data-g="${k}" class="${g.med ? "" : "ute"}">
+        <td class="n"><input type="number" min="1" max="200" data-gkand="${k}" value="${g.kand}" aria-label="Kandidatnummer"></td>
+        <td><input type="text" data-gnavn="${k}" value="${esc(g.navn)}" placeholder="Ikke lest" aria-label="Navn"></td>
+        <td class="n">${g.sider.length}</td>
+        <td class="note">${g.sider.length ? `side ${g.sider[0] + 1}–${g.sider[g.sider.length - 1] + 1}` : "ingen oppgavesider"}${g.forside != null ? `, forside ${g.forside + 1}` : ""}</td>
+        <td class="n"><input type="checkbox" data-gmed="${k}" ${g.med ? "checked" : ""} aria-label="Ta med"></td></tr>`).join("");
+    const kall = med.reduce((a, g) => a + Math.ceil(g.sider.length / bunkeMaks), 0);
+    $("bunkeStart").textContent = `Rett ${med.length} ${med.length === 1 ? "elev" : "elever"}`;
+    $("bunkeStart").disabled = !med.length;
+    $("bunkeOppsett").textContent = `${med.length} elever, ${kall} kall i alt. Tomme sider og forsider sendes ikke.`;
+  }
+  const settBunkeTall = renderBunke;
+
+  $("bunkeGrupper").addEventListener("input", e => {
+    const t = e.target;
+    const k = Number(t.dataset.gkand != null ? t.dataset.gkand : t.dataset.gnavn != null ? t.dataset.gnavn : t.dataset.gmed);
+    if (!grupper || !grupper[k]) return;
+    if (t.dataset.gkand != null) grupper[k].kand = Math.max(1, Math.min(200, Math.round(num(t.value)) || 1));
+    else if (t.dataset.gnavn != null) grupper[k].navn = t.value.slice(0, 60);
+    else if (t.dataset.gmed != null) { grupper[k].med = t.checked; renderBunke(); }
+    if (t.dataset.gmed == null) $("bunkeOppsett").textContent = $("bunkeOppsett").textContent;
+  });
+
+  function byggGrupper(klass, fra) {
+    const ut = [];
+    for (let i = 0; i < bunke.length; i++) {
+      if (blanke[i]) continue;
+      const erForside = klass && klass[i] && klass[i].type === "forside";
+      if (erForside || !ut.length) {
+        ut.push({ kand: fra + ut.length, navn: (klass && klass[i] && klass[i].navn) || "", sider: [], forside: erForside ? i : null, med: true });
+        if (erForside) continue;
+      }
+      ut[ut.length - 1].sider.push(i);
+    }
+    return ut.filter(g => g.sider.length);
+  }
+
+  $("bunkeFast").onclick = () => {
+    if (!bunke) return;
     const per = Math.max(1, Math.round(num($("bunkeSider").value)) || 1);
     const fra = Math.max(1, Math.round(num($("bunkeFra").value)) || 1);
-    const antall = Math.min(Math.floor(bunke.length / per), antallKandidater() - fra + 1);
-    if (antall < 1) { msg("msgBunke", "Det er ikke plass til flere kandidater i klassen.", "err"); return; }
-    const alt = Object.values(state.retting[retteKlasse] || {});
-    if (alt.some(x => x.lest) && $("bunkeStart").dataset.bekreft !== "1") {
-      $("bunkeStart").dataset.bekreft = "1";
-      msg("msgBunke", "Noen kandidater er alt lest. Trykk en gang til for å lese bunken og erstatte dem.", "");
+    const brukte = bunke.map((_, i) => i).filter(i => !blanke[i]);
+    grupper = [];
+    for (let i = 0; i < brukte.length; i += per) grupper.push({ kand: fra + grupper.length, navn: "", sider: brukte.slice(i, i + per), forside: null, med: true });
+    renderBunke();
+    msg("msgBunke", `Delte bunken i ${grupper.length} elever etter ${per} sider hver, tomme sider holdt utenfor. Kontroller tabellen.`, "");
+  };
+
+  $("bunkeAnalyser").onclick = async () => {
+    if (!bunke || !sample) return;
+    const fra = Math.max(1, Math.round(num($("bunkeFra").value)) || 1);
+    retteCtl = new AbortController();
+    $("bunkeStop").hidden = false; $("bunkeAnalyser").disabled = true; $("bunkeFast").disabled = true;
+    const aktuelle = bunke.map((_, i) => i).filter(i => !blanke[i]);
+    const puljer = [];
+    for (let i = 0; i < aktuelle.length; i += 5) puljer.push(aktuelle.slice(i, i + 5));
+    const klass = [];
+    let ferdig = 0, feilet = 0;
+    try {
+      await kjorIPuljer(puljer, 3, async pulje => {
+        const bilder = [];
+        for (const i of pulje) bilder.push(await tegnBilde(bunke[i], 700));
+        try {
+          const svar = await medTidsgrense(signal => sample.json(`Du ser ${pulje.length} sider fra en skannet bunke med elevbesvarelser fra en matematikkprøve, i rekkefølge. Sidene har numrene ${pulje.map(i => i + 1).join(", ")}.
+For hver side, avgjør hva slags side det er:
+- "forside": et omslag eller en førsteside med felt for navn, klasse eller kandidatnummer, og ingen oppgaver som skal rettes.
+- "oppgave": en side med oppgaver eller elevens besvarelse.
+- "blank": siden er tom eller har bare en overskrift eller et sidetall.
+Svar kun med JSON: {"sider":[{"nr":${pulje[0] + 1},"type":"forside","navn":"Kari Nordmann","kandidat":"3"}]}
+Regler:
+- nr: sidetallet fra listen over, ikke din egen telling.
+- navn og kandidat: bare for forsider, og bare det som faktisk er skrevet der. Finner du ikke navnet, skriv tom streng. Ikke gjett.
+- Bruk "forside" bare når siden tydelig er et omslag. En oppgaveside med navn øverst er en oppgaveside.`,
+            { signal, cache: false, modelTier: "default", images: bilder }), 180000, retteCtl.signal);
+          for (const x of (svar && Array.isArray(svar.sider) ? svar.sider : [])) {
+            const i = Math.round(num(x && x.nr)) - 1;
+            if (!(i >= 0 && i < bunke.length)) continue;
+            klass[i] = { type: ["forside", "oppgave", "blank"].includes(x.type) ? x.type : "oppgave", navn: String(x.navn || "").slice(0, 60), kand: String(x.kandidat || "").slice(0, 12) };
+          }
+        } catch (x) { if (x && x.code === "cancelled") throw x; feilet++; }
+        ferdig += pulje.length;
+        msg("msgBunke", `Ser etter forsider og navn … ${ferdig} av ${aktuelle.length} sider.`);
+      });
+    } catch (x) {
+      $("bunkeStop").hidden = true; $("bunkeAnalyser").disabled = false; $("bunkeFast").disabled = false; retteCtl = null;
+      msg("msgBunke", x && x.code === "cancelled" ? "Stoppet." : aiErr(x && x.code, x && x.message), "err");
       return;
     }
-    $("bunkeStart").dataset.bekreft = "";
+    $("bunkeStop").hidden = true; $("bunkeAnalyser").disabled = false; $("bunkeFast").disabled = false; retteCtl = null;
+    for (let i = 0; i < bunke.length; i++) if (klass[i] && klass[i].type === "blank") blanke[i] = true;
+    grupper = byggGrupper(klass, fra);
+    renderBunke();
+    const forsider = klass.filter(x => x && x.type === "forside").length;
+    const navn = grupper.filter(g => g.navn).length;
+    msg("msgBunke", !forsider
+      ? `Fant ingen forsider.${feilet ? ` ${feilet} ${feilet === 1 ? "pulje" : "puljer"} feilet underveis, så gjennomsynet er ufullstendig. Prøv igjen.` : ""} Du kan dele bunken etter fast sidetall i stedet, eller rette tabellen under for hånd.`
+      : `Fant ${forsider} forsider og ${navn} navn, og delte bunken i ${grupper.length} elever.${feilet ? ` ${feilet} puljer feilet og kan mangle.` : ""} Kontroller tabellen før du starter.`, forsider ? "ok" : "err");
+  };
+
+  $("bunkeStart").onclick = async () => {
+    if (!bunke || !grupper || !sample) return;
+    const med = grupper.filter(g => g.med);
+    if (!med.length) return;
+    const hopp = $("bunkeHopp").checked;
+    const data = state.retting[retteKlasse] || {};
+    const kø = med.filter(g => !(hopp && data[g.kand] && data[g.kand].lest));
+    if (!kø.length) { msg("msgBunke", "Alle de valgte kandidatene er alt lest. Fjern avkrysningen for å lese dem om igjen.", ""); return; }
     retteCtl = new AbortController();
     $("bunkeStop").hidden = false; $("bunkeStart").disabled = true;
-    const lim = await sample.limits().catch(() => null), maxImg = lim && lim.images ? lim.images.maxCount : 5;
-    let ferdig = 0, flagg = 0, feilNr = [];
+    let ferdig = 0, flagg = 0;
+    const feil = [];
     try {
-      for (let i = 0; i < antall; i++) {
-        const kand = fra + i;
-        msg("msgBunke", `Leser kandidat ${kand} … ${ferdig} av ${antall} ferdig. Dette tar flere minutter.`);
-        const sider = await hentBilder(bunke.slice(i * per, (i + 1) * per));
-        const us = await lesKandidat(kand, sider, maxImg, t => msg("msgBunke", `Leser kandidat ${kand}, ${t} … ${ferdig} av ${antall} ferdig. Dette tar flere minutter.`));
-        const r = rettingFor(retteKlasse, kand);
-        if (r.lestKandidat && String(kand) !== r.lestKandidat.replace(/^0+/, "")) feilNr.push(`${kand} (arket sier ${r.lestKandidat})`);
-        ferdig++; flagg += us ? 1 : 0;
-        retteKand = kand; renderRetting(); persist();
-      }
+      await kjorIPuljer(kø, 3, async g => {
+        try {
+          const bilder = await hentBilder(g.sider.map(i => bunke[i]));
+          const us = await lesKandidat(g.kand, bilder, bunkeMaks, () => { });
+          const r = rettingFor(retteKlasse, g.kand);
+          if (g.navn) r.navn = g.navn;
+          if (us) flagg++;
+        } catch (x) {
+          if (x && x.code === "cancelled") throw x;
+          feil.push(`${g.kand} (${aiErr(x && x.code, x && x.message)})`);
+        }
+        ferdig++;
+        msg("msgBunke", `Retter … ${ferdig} av ${kø.length} ferdig.${feil.length ? ` ${feil.length} feilet.` : ""} Du kan la fanen stå åpen og komme tilbake.`);
+        retteKand = g.kand; renderRetting(); persist();
+      });
     } catch (x) {
-      renderRetting();
-      msg("msgBunke", (x && x.code === "cancelled" ? "Stoppet." : (x && x.code ? aiErr(x.code, x.message) : "Noe gikk galt."))
-        + ` ${ferdig} av ${antall} besvarelser ble lest, og de er beholdt.`, "err");
-      $("bunkeStop").hidden = true; $("bunkeStart").disabled = false; retteCtl = null; return;
+      $("bunkeStop").hidden = true; $("bunkeStart").disabled = false; retteCtl = null;
+      renderRetting(); persist();
+      msg("msgBunke", `Stoppet. ${ferdig} av ${kø.length} ble rettet, og de er beholdt. Start på nytt med «hopp over» for å ta resten.`, "err");
+      return;
     }
     $("bunkeStop").hidden = true; $("bunkeStart").disabled = false; retteCtl = null;
-    renderRetting();
-    msg("msgBunke", `Leste ${ferdig} besvarelser.${flagg ? ` ${flagg} av dem har oppgaver modellen er usikker på.` : ""}`
-      + (feilNr.length ? ` Kandidatnummeret på arket stemmer ikke for ${feilNr.join(", ")}. Kontroller at sider per elev er riktig.` : "")
-      + " Gå gjennom hver kandidat over og godkjenn.", feilNr.length ? "err" : "ok");
+    renderRetting(); persist();
+    msg("msgBunke", `Rettet ${ferdig - feil.length} av ${kø.length} elever.${flagg ? ` ${flagg} har oppgaver modellen er usikker på.` : ""}`
+      + (feil.length ? ` Disse feilet: ${feil.join(", ")}. Start på nytt med «hopp over» for å ta bare dem.` : "")
+      + " Gå gjennom hver kandidat over og godkjenn.", feil.length ? "err" : "ok");
   };
   $("bunkeStop").onclick = () => retteCtl && retteCtl.abort();
 

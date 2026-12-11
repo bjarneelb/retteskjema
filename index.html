@@ -125,6 +125,9 @@ table.rette td{border-top:1px solid var(--line);padding:6px 9px;vertical-align:m
 table.rette .n{text-align:center;width:1%;white-space:nowrap}
 table.rette input{width:64px;text-align:center}
 table.rette tr.usikker td{background:color-mix(in srgb,var(--warn-bg) 45%,transparent)}
+table.rette tr.ute td{opacity:.45}
+table.rette tr.del2 td{background:color-mix(in srgb,var(--del2) 25%,transparent)}
+button.kand.treff{outline:2px solid var(--good);outline-offset:1px}
 table.rette .fas{color:var(--muted)}
 table.rette .elevsvar{font-weight:600;font-size:16px}
 table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--warn)} table.rette .elevsvar.rd{color:var(--bad)}
@@ -292,15 +295,27 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
         <h3 style="margin-bottom:8px">Hele klassen på én gang</h3>
         <div class="row">
           <label class="file"><span>Last opp bunken (PDF eller bilder)</span><input type="file" id="bunkeFil" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" multiple></label>
-          <label class="f" style="width:110px">Sider per elev<input type="number" id="bunkeSider" min="1" max="40" value="2"></label>
           <label class="f" style="width:130px">Første kandidat<input type="number" id="bunkeFra" min="1" max="200" value="1"></label>
-          <button type="button" id="bunkeStart" class="primary" style="align-self:flex-end" disabled>Les bunken</button>
           <button type="button" id="bunkeStop" style="align-self:flex-end" hidden>Stopp</button>
         </div>
         <p class="note" id="bunkeTall"></p>
+        <div class="row" id="bunkeValg" hidden>
+          <button type="button" id="bunkeAnalyser" class="primary">Finn forsider og navn</button>
+          <span class="note">eller</span>
+          <button type="button" id="bunkeFast">Del etter fast sidetall</button>
+          <label class="f" style="width:110px">Sider per elev<input type="number" id="bunkeSider" min="1" max="40" value="10"></label>
+          <label class="chk" style="align-self:flex-end"><input type="checkbox" id="bunkeTomme" checked> Hopp over tomme sider</label>
+        </div>
         <div class="msg" id="msgBunke" role="status"></div>
+        <div class="scroll" style="margin-top:10px"><table class="rette" id="bunkeGrupper"></table></div>
+        <div class="row" style="margin-top:10px">
+          <button type="button" id="bunkeStart" class="primary" hidden>Rett elevene</button>
+          <label class="chk"><input type="checkbox" id="bunkeHopp" checked> Hopp over kandidater som alt er lest</label>
+          <span class="note" id="bunkeOppsett"></span>
+        </div>
       </div>
-      <h3 style="margin:10px 0 6px">Kandidat</h3>
+      <div class="spread" style="margin:10px 0 6px"><h3>Kandidat</h3>
+        <label class="f" style="width:220px"><input type="text" id="retteSok" placeholder="Søk på navn eller nummer" autocomplete="off" aria-label="Søk på navn eller nummer"></label></div>
       <div class="dots" id="retteKand"></div>
       <div class="msg" id="msgRette" role="status"></div>
       <div class="spread" style="margin-top:12px"><h3 id="retteTittel"></h3><span class="note" id="retteSum"></span></div>
@@ -309,6 +324,14 @@ table.rette .elevsvar.g{color:var(--good)} table.rette .elevsvar.y{color:var(--w
         <button type="button" id="retteGodkjenn" class="primary" hidden>Godkjenn og gå videre</button>
         <button type="button" id="retteNullstill" class="ghost">Nullstill kandidaten</button>
       </div>
+      <h3 style="margin:18px 0 6px">Oppsummering til eleven</h3>
+      <p class="note">Samme oversikt som eleven får i egenvurderingen, men med dine poeng. Del 2 må føres inn i tabellen over for at totalen skal bli riktig.</p>
+      <div class="row">
+        <button type="button" id="oppsumEn">Last ned for denne kandidaten</button>
+        <button type="button" id="oppsumAlle" class="primary">Last ned for alle</button>
+        <span class="note" id="oppsumTall"></span>
+      </div>
+      <div class="msg" id="msgOppsum" role="status"></div>
     </div>
   </section>
 </div>
